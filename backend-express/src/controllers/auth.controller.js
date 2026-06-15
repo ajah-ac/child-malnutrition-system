@@ -1,0 +1,108 @@
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+import dotenv from "dotenv";
+import pool from "../config/db.js";
+dotenv.config();
+
+// Self-registration: triage_clerk or health_worker only, starts as 'pending'
+export async function register(req, res) {
+  const { name, email, password, role, district_id, facility_id } = req.body;
+
+  if (!["triage_clerk", "health_worker"].includes(role)) {
+    return res.status(400).json({ error: "Self-registration allowed for clerk or health worker only" });
+  }
+  if (!name || !email || !password || !facility_id) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  try {
+    const hash = await bcrypt.hash(password, 10);
+    await pool.query(
+      `INSERT INTO users (name, email, password_hash, role, district_id, facility_id, status)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
+      [name, email, hash, role, district_id ?? null, facility_id]
+    );
+    res.status(201).json({ message: "Registration submitted. Awaiting supervisor approval." });
+  } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ error: "Email already registered" });
+    }
+    console.error(err);
+    res.status(500).json({ error: "Registration failed" });
+  }
+}
+
+export async function login(req, res) {
+  const { email, password } = req.body;
+  if (!email || !password) {
+    return res.status(400).json({ error: "Email and password required" });
+  }
+
+  try {
+    const [rows] = await pool.query("SELECT * FROM users WHERE email = ?", [email]);
+    const user = rows[0];
+    if (!user) return res.status(401).json({ error: "Invalid credentials" });
+
+    const ok = await bcrypt.compare(password, user.password_hash);
+    if (!ok) return res.status(401).json({ error: "Invalid credentials" });
+
+    if (user.status !== "active") {
+      return res.status(403).json({ error: `Account is ${user.status}. Cannot log in.` });
+    }
+
+    const token = jwt.sign(
+      { id: user.id, role: user.role, facility_id: user.facility_id, district_id: user.district_id },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+
+    res.json({
+      token,
+      user: { id: user.id, name: user.name, role: user.role, must_change_password: !!user.must_change_password },
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Login failed" });
+  }
+}
+
+// Supervisor/admin approves a pending user in their district
+export async function approveUser(req, res) {
+  const { userId } = req.params;
+  try {
+    const [rows] = await pool.query("SELECT * FROM users WHERE id = ?", [userId]);
+    const target = rows[0];
+    if (!target) return res.status(404).json({ error: "User not found" });
+
+    // Supervisor can only approve within their own district
+    if (req.user.role === "supervisor" && target.district_id !== req.user.district_id) {
+      return res.status(403).json({ error: "Cannot approve users outside your district" });
+    }
+
+    await pool.query(
+      "UPDATE users SET status = 'active', approved_by = ? WHERE id = ?",
+      [req.user.id, userId]
+    );
+    res.json({ message: "User approved" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Approval failed" });
+  }
+}
+
+// List pending users (supervisor sees own district, admin sees all)
+export async function listPending(req, res) {
+  try {
+    let query = "SELECT id, name, email, role, district_id, facility_id, created_at FROM users WHERE status = 'pending'";
+    const params = [];
+    if (req.user.role === "supervisor") {
+      query += " AND district_id = ?";
+      params.push(req.user.district_id);
+    }
+    const [rows] = await pool.query(query, params);
+    res.json(rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to list pending users" });
+  }
+}
