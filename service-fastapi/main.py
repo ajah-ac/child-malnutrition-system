@@ -1,17 +1,15 @@
-
 """NutriCare FastAPI service.
 Layer 2: deterministic WHO z-score classification.
 Layer 4: care pathway recommendation (Claude + deterministic fallback).
 Run: uvicorn main:app --reload --port 8000
 """
-from dotenv import load_dotenv
-load_dotenv()
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Optional
 from classify import classify
 from recommend import get_recommendation
+from predict import predict_risk
 
 app = FastAPI(title="NutriCare ML/Classification Service")
 
@@ -48,3 +46,20 @@ def do_recommend(data: AssessmentInput):
     rec = get_recommendation(case)
     # Step 4: return everything together
     return {**result, "recommendation": rec}
+
+class RiskInput(BaseModel):
+    age_months: int = Field(..., ge=0, le=59)
+    sex: int = Field(..., ge=0, le=1, description="1=male, 0=female")
+    birth_order: int = Field(..., ge=1, le=20)
+    birth_interval: float = Field(..., ge=0, le=300, description="months since previous birth")
+    mother_educ: int = Field(..., ge=0, le=3, description="0 none..3 higher")
+    wealth: int = Field(..., ge=1, le=5, description="1 poorest..5 richest")
+    urban: int = Field(..., ge=0, le=1)
+    diarrhea: int = Field(..., ge=0, le=1)
+    fever: int = Field(..., ge=0, le=1)
+    region: int = Field(..., ge=1, le=5)
+
+@app.post("/predict")
+def do_predict(data: RiskInput):
+    return predict_risk(data.model_dump())
+

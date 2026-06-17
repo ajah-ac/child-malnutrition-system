@@ -49,15 +49,18 @@ def claude_recommendation(case):
     """Call Claude. Raises on any failure so caller can fall back."""
     import anthropic  # imported lazily so the service runs even without the package
     client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
-
     system_msg = (
-        "You are a clinical decision support assistant for Rwandan community "
-        "health workers managing acute malnutrition. Recommendations must adhere "
-        "strictly to WHO/UNICEF IMAM protocol and Rwanda's national IMAM guidance. "
-        "Do not provide guidance outside this protocol. Use plain language "
-        "understandable to a non-physician health worker. Respond ONLY with a JSON "
-        "object with exactly these keys: immediate_action, therapeutic_feeding, "
-        "referral, followup_guidance. No preamble, no markdown."
+       "You are a clinical decision support assistant for Rwandan community "
+        "health workers managing acute malnutrition, following WHO/UNICEF IMAM "
+        "and Rwanda's national IMAM protocol. "
+        "Write for a non-physician health worker: plain language, short sentences. "
+        "Keep EACH of the four sections to 2-3 short sentences maximum. "
+        "Do NOT prescribe specific drug names or doses (no antibiotics, vitamin A, "
+        "folic acid, deworming doses). Refer the worker to the protocol or prescriber "
+        "for medication. Focus on: classify-level action, whether to refer, RUTF in "
+        "general terms, and follow-up timing. "
+        "Respond ONLY with a JSON object with exactly these keys: immediate_action, "
+        "therapeutic_feeding, referral, followup_guidance. No preamble, no markdown."
     )
     user_msg = (
         f"Classification: {case['classification']}\n"
