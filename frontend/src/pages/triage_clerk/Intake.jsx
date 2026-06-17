@@ -1,0 +1,147 @@
+import { useState } from "react";
+import api from "../../api/client.js";
+import { Card, ErrorNote } from "../../components/UI.jsx";
+import { UserPlus, ArrowRight } from "lucide-react";
+
+const BLANK = {
+  case_id: "", age_months: "", sex: "male",
+  birth_order: "1", birth_interval: "24", mother_educ: "0",
+  wealth: "3", urban: "0", diarrhea: "0", fever: "0", region: "1",
+};
+
+// region codes from RDHS v024 (1..5). Labels approximate; adjust to your mapping.
+const REGIONS = [
+  ["1", "City of Kigali"], ["2", "Southern"], ["3", "Western"],
+  ["4", "Northern"], ["5", "Eastern"],
+];
+const EDUC = [["0", "None"], ["1", "Primary"], ["2", "Secondary"], ["3", "Higher"]];
+
+export default function Intake() {
+  const [form, setForm] = useState(BLANK);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  async function submit() {
+    setError(""); setBusy(true); setResult(null);
+    try {
+      const payload = {
+        case_id: form.case_id,
+        age_months: Number(form.age_months),
+        sex: form.sex,
+        birth_order: Number(form.birth_order),
+        birth_interval: Number(form.birth_interval),
+        mother_educ: Number(form.mother_educ),
+        wealth: Number(form.wealth),
+        urban: Number(form.urban),
+        diarrhea: Number(form.diarrhea),
+        fever: Number(form.fever),
+        region: Number(form.region),
+      };
+      const { data } = await api.post("/triage/intake", payload);
+      setResult(data);
+      setForm(BLANK);
+    } catch (err) {
+      setError(err.response?.data?.error || "Intake failed. Check the values.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const RISK_STYLE = {
+    high: "bg-clay-100 text-clay-700",
+    medium: "bg-amber-100 text-amber-800",
+    low: "bg-teal-100 text-teal-700",
+  };
+
+  return (
+    <div>
+      <h1 className="font-display text-3xl text-teal-800 mb-1">Intake</h1>
+      <p className="text-teal-700/60 mb-6">Register an arriving child. The risk model scores and prioritises them for screening.</p>
+
+      <Card className="mb-6">
+        <div className="grid grid-cols-2 gap-4">
+          <div className="col-span-2">
+            <label className="text-sm text-teal-700/80 block mb-1">Case ID</label>
+            <input className="field" value={form.case_id} onChange={(e) => set("case_id", e.target.value)} placeholder="2026-NGR-0119" />
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Age (months)</label>
+            <input className="field" type="number" value={form.age_months} onChange={(e) => set("age_months", e.target.value)} placeholder="0–59" />
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Sex</label>
+            <select className="field" value={form.sex} onChange={(e) => set("sex", e.target.value)}>
+              <option value="male">Male</option><option value="female">Female</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Birth order</label>
+            <input className="field" type="number" value={form.birth_order} onChange={(e) => set("birth_order", e.target.value)} />
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Months since previous birth</label>
+            <input className="field" type="number" value={form.birth_interval} onChange={(e) => set("birth_interval", e.target.value)} />
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Mother's education</label>
+            <select className="field" value={form.mother_educ} onChange={(e) => set("mother_educ", e.target.value)}>
+              {EDUC.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Wealth quintile (1 poorest – 5 richest)</label>
+            <input className="field" type="number" min="1" max="5" value={form.wealth} onChange={(e) => set("wealth", e.target.value)} />
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Residence</label>
+            <select className="field" value={form.urban} onChange={(e) => set("urban", e.target.value)}>
+              <option value="0">Rural</option><option value="1">Urban</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Region</label>
+            <select className="field" value={form.region} onChange={(e) => set("region", e.target.value)}>
+              {REGIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Recent diarrhoea</label>
+            <select className="field" value={form.diarrhea} onChange={(e) => set("diarrhea", e.target.value)}>
+              <option value="0">No</option><option value="1">Yes</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Recent fever</label>
+            <select className="field" value={form.fever} onChange={(e) => set("fever", e.target.value)}>
+              <option value="0">No</option><option value="1">Yes</option>
+            </select>
+          </div>
+        </div>
+        <ErrorNote message={error} />
+        <button className="btn-primary mt-4 flex items-center gap-2" onClick={submit} disabled={busy}>
+          {busy ? "Scoring…" : "Register & score"} <ArrowRight size={16} />
+        </button>
+      </Card>
+
+      {result && (
+        <Card>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-teal-700/60">Case {result.case_id}</p>
+              <p className="font-display text-xl text-teal-800">Risk assessed</p>
+            </div>
+            <div className="text-right">
+              <span className={`px-2.5 py-1 rounded-md text-sm font-medium ${RISK_STYLE[result.priority_level]}`}>
+                {result.priority_level.toUpperCase()} priority
+              </span>
+              <p className="text-sm text-teal-700/60 mt-1">Risk score {result.risk_score}</p>
+            </div>
+          </div>
+          <p className="text-sm text-teal-700/70 mt-3">Added to the priority queue. The health worker will see this child ordered by risk.</p>
+        </Card>
+      )}
+    </div>
+  );
+}
