@@ -1,0 +1,121 @@
+import pool from "../config/db.js";
+
+const FASTAPI_URL = process.env.FASTAPI_URL || "http://localhost:8000";
+
+// Follow-up interval by classification (days). Normal/Overweight handled separately.
+const FOLLOWUP_DAYS = { SAM: 7, MAM: 14, Mild: 30, Overweight: 30, Normal: null };
+
+function followUpDate(classification) {
+  const days = FOLLOWUP_DAYS[classification];
+  if (days == null) return null;
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10); // YYYY-MM-DD
+}
+
+export async function createAssessment(req, res) {
+  const { case_id, age_months, sex, weight, height, muac, oedema } = req.body;
+  const facility_id = req.user.facility_id;
+  const assessed_by = req.user.id;
+
+  if (!case_id || age_months == null || !sex || weight == null || height == null) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    // 1. Ensure the child exists (create if first assessment)
+    await conn.query(
+      `INSERT INTO children (case_id, age_months, sex, facility_id)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE age_months = VALUES(age_months)`,
+      [case_id, age_months, sex, facility_id]
+    );
+
+    // 2. Call FastAPI for classification + recommendation
+    const aiResp = await fetch(`${FASTAPI_URL}/recommend`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ weight, height, age_months, sex, muac: muac ?? null, oedema: !!oedema }),
+    });
+    if (!aiResp.ok) throw new Error(`FastAPI error: ${aiResp.status}`);
+    const ai = await aiResp.json();
+
+    // 3. Save the assessment
+    const fu = followUpDate(ai.classification);
+    const [assessResult] = await conn.query(
+      `INSERT INTO assessments
+        (case_id, weight, height, muac, oedema, whz, haz, waz, classification, assessed_by, follow_up_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [case_id, weight, height, muac ?? null, !!oedema, ai.whz, ai.haz, ai.waz, ai.classification, assessed_by, fu]
+    );
+    const assessmentId = assessResult.insertId;
+
+    // 4. Save the recommendation (cached, keyed to this assessment)
+    const r = ai.recommendation;
+    await conn.query(
+      `INSERT INTO recommendations
+        (assessment_id, immediate_action, therapeutic_feeding, followup_guidance, referral, source)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [assessmentId, r.immediate_action, r.therapeutic_feeding, r.followup_guidance, r.referral, r.source]
+    );
+
+    await conn.commit();
+
+    // 5. Return the full result to the client
+    res.status(201).json({
+      assessment_id: assessmentId,
+      case_id,
+      classification: ai.classification,
+      whz: ai.whz, haz: ai.haz, waz: ai.waz,
+      follow_up_date: fu,
+      recommendation: r,
+    });
+  } catch (err) {
+    await conn.rollback();
+    console.error(err);
+    res.status(500).json({ error: "Assessment failed: " + err.message });
+  } finally {
+    conn.release();
+  }
+}
+
+// Retrieve a saved assessment + its cached recommendation (no re-call to AI)
+export async function getAssessment(req, res) {
+  const { id } = req.params;
+  try {
+    const [rows] = await pool.query(
+      `SELECT a.*, r.immediate_action, r.therapeutic_feeding, r.followup_guidance, r.referral, r.source
+       FROM assessments a LEFT JOIN recommendations r ON r.assessment_id = a.id
+       WHERE a.id = ?`,
+      [id]
+    );
+    if (!rows.length) return res.status(404).json({ error: "Not found" });
+    res.json(rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to fetch assessment" });
+  }
+}
+
+// List assessments submitted by the logged-in health worker (their facility),
+// most recent first, with classification and follow-up status.
+export async function listMyCases(req, res) {
+  try {
+    const [rows] = await pool.query(
+      `SELECT a.id, a.case_id, c.age_months, c.sex,
+              a.classification, a.whz, a.assessed_at, a.follow_up_date, a.case_status
+       FROM assessments a
+       JOIN children c ON c.case_id = a.case_id
+       WHERE a.assessed_by = ?
+       ORDER BY a.assessed_at DESC`,
+      [req.user.id]
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to load cases" });
+  }
+}
