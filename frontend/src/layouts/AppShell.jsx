@@ -6,6 +6,7 @@ import { Activity, LogOut, ClipboardList, LayoutDashboard, Users, ListChecks, Us
 const NAV = {
   health_worker: [
     { to: "/", label: "New assessment", icon: ClipboardList },
+    { to: "/queue", label: "Priority queue", icon: ListChecks },
     { to: "/cases", label: "My cases", icon: ListChecks },
   ],
   triage_clerk: [

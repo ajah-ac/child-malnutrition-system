@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import api from "../../api/client.js";
 import { Card, ErrorNote, ClassBadge, Spinner } from "../../components/UI.jsx";
 import { Sparkles, ArrowRight } from "lucide-react";
@@ -10,8 +11,19 @@ export default function NewAssessment() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [fromQueue, setFromQueue] = useState(false);
+  const location = useLocation();
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  // If arriving from the priority queue, pre-fill the child's identity
+  useEffect(() => {
+    const pre = location.state?.prefill;
+    if (pre) {
+      setForm((f) => ({ ...f, ...pre }));
+      setFromQueue(true);
+    }
+  }, [location.state]);
 
   async function submit() {
     setError(""); setBusy(true); setResult(null);
@@ -38,6 +50,11 @@ export default function NewAssessment() {
     <div>
       <h1 className="font-display text-3xl text-teal-800 mb-1">New assessment</h1>
       <p className="text-teal-700/60 mb-6">Enter the child's measurements to classify and get a care pathway.</p>
+      {fromQueue && (
+        <div className="mb-4 text-sm bg-teal-50 border border-teal-100 text-teal-700 rounded-lg px-3 py-2">
+          Assessing a child from the priority queue. Identity pre-filled — enter measurements below.
+        </div>
+      )}
 
       <Card className="mb-6">
         <div className="grid grid-cols-2 gap-4">

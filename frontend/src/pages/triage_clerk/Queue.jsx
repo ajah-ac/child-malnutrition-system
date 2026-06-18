@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import api from "../../api/client.js";
+import { useAuth } from "../../auth/AuthContext.jsx";
 import { Card, Spinner, EmptyState, ErrorNote } from "../../components/UI.jsx";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Stethoscope } from "lucide-react";
 
 const RISK_STYLE = {
   high: "bg-clay-100 text-clay-700",
@@ -12,6 +14,9 @@ const RISK_STYLE = {
 export default function Queue() {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const isWorker = user.role === "health_worker";
 
   async function load() {
     setError("");
@@ -25,6 +30,15 @@ export default function Queue() {
   }
   useEffect(() => { load(); }, []);
 
+  // Carry the child into the assessment form via router state
+  function assess(child) {
+    navigate("/", { state: { prefill: {
+      case_id: child.case_id,
+      age_months: String(child.age_months),
+      sex: child.sex,
+    }}});
+  }
+
   return (
     <div>
       <div className="flex items-center justify-between mb-1">
@@ -33,7 +47,11 @@ export default function Queue() {
           <RefreshCw size={15} /> Refresh
         </button>
       </div>
-      <p className="text-teal-700/60 mb-6">Children awaiting assessment, ordered by predicted risk. Highest first.</p>
+      <p className="text-teal-700/60 mb-6">
+        {isWorker
+          ? "Children registered at intake, awaiting assessment. Highest risk first — assess these first."
+          : "Children you've registered, awaiting assessment. Ordered by predicted risk."}
+      </p>
 
       <ErrorNote message={error} />
       {rows === null && <Spinner label="Loading queue" />}
@@ -42,11 +60,11 @@ export default function Queue() {
       )}
       {rows && rows.length > 0 && (
         <Card className="p-0 overflow-hidden">
-          <div className="grid grid-cols-[1.4fr_0.7fr_0.8fr_1fr_0.9fr] px-5 py-3 bg-sand text-xs uppercase tracking-wide text-teal-700/60">
-            <span>Case ID</span><span>Age</span><span>Sex</span><span>Risk</span><span>Priority</span>
+          <div className={`grid ${isWorker ? "grid-cols-[1.4fr_0.6fr_0.7fr_0.8fr_0.8fr_0.7fr]" : "grid-cols-[1.4fr_0.7fr_0.8fr_1fr_0.9fr]"} px-5 py-3 bg-sand text-xs uppercase tracking-wide text-teal-700/60`}>
+            <span>Case ID</span><span>Age</span><span>Sex</span><span>Risk</span><span>Priority</span>{isWorker && <span></span>}
           </div>
           {rows.map((r) => (
-            <div key={r.case_id} className="grid grid-cols-[1.4fr_0.7fr_0.8fr_1fr_0.9fr] px-5 py-3 border-t border-teal-50 text-sm items-center">
+            <div key={r.case_id} className={`grid ${isWorker ? "grid-cols-[1.4fr_0.6fr_0.7fr_0.8fr_0.8fr_0.7fr]" : "grid-cols-[1.4fr_0.7fr_0.8fr_1fr_0.9fr]"} px-5 py-3 border-t border-teal-50 text-sm items-center`}>
               <span className="font-medium text-teal-800">{r.case_id}</span>
               <span>{r.age_months} mo</span>
               <span className="capitalize">{r.sex}</span>
@@ -56,6 +74,13 @@ export default function Queue() {
                   {r.priority_level}
                 </span>
               </span>
+              {isWorker && (
+                <span className="text-right">
+                  <button onClick={() => assess(r)} className="inline-flex items-center gap-1 text-teal-700 hover:text-teal-900 text-xs font-medium">
+                    <Stethoscope size={14} /> Assess
+                  </button>
+                </span>
+              )}
             </div>
           ))}
         </Card>
