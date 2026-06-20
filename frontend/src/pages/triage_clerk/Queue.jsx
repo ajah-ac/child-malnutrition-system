@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import api from "../../api/client.js";
 import { useAuth } from "../../auth/AuthContext.jsx";
 import { Card, Spinner, EmptyState, ErrorNote } from "../../components/UI.jsx";
-import { RefreshCw, Stethoscope } from "lucide-react";
+import { RefreshCw, Stethoscope, UserX } from "lucide-react";
 
 const RISK_STYLE = {
   high: "bg-clay-100 text-clay-700",
@@ -39,6 +39,15 @@ export default function Queue() {
     }}});
   }
 
+  async function markLeft(child) {
+    try {
+      await api.patch(`/triage/left/${child.prediction_id}`);
+      setRows((rs) => rs.filter((r) => r.prediction_id !== child.prediction_id));
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not update entry.");
+    }
+  }
+
   return (
     <div>
       <div className="flex items-center justify-between mb-1">
@@ -60,11 +69,11 @@ export default function Queue() {
       )}
       {rows && rows.length > 0 && (
         <Card className="p-0 overflow-hidden">
-          <div className={`grid ${isWorker ? "grid-cols-[1.4fr_0.6fr_0.7fr_0.8fr_0.8fr_0.7fr]" : "grid-cols-[1.4fr_0.7fr_0.8fr_1fr_0.9fr]"} px-5 py-3 bg-sand text-xs uppercase tracking-wide text-teal-700/60`}>
-            <span>Case ID</span><span>Age</span><span>Sex</span><span>Risk</span><span>Priority</span>{isWorker && <span></span>}
+          <div className="grid grid-cols-[1.3fr_0.6fr_0.7fr_0.7fr_0.8fr_1fr] px-5 py-3 bg-sand text-xs uppercase tracking-wide text-teal-700/60">
+            <span>Case ID</span><span>Age</span><span>Sex</span><span>Risk</span><span>Priority</span><span className="text-right">Actions</span>
           </div>
           {rows.map((r) => (
-            <div key={r.case_id} className={`grid ${isWorker ? "grid-cols-[1.4fr_0.6fr_0.7fr_0.8fr_0.8fr_0.7fr]" : "grid-cols-[1.4fr_0.7fr_0.8fr_1fr_0.9fr]"} px-5 py-3 border-t border-teal-50 text-sm items-center`}>
+            <div key={r.case_id} className="grid grid-cols-[1.3fr_0.6fr_0.7fr_0.7fr_0.8fr_1fr] px-5 py-3 border-t border-teal-50 text-sm items-center">
               <span className="font-medium text-teal-800">{r.case_id}</span>
               <span>{r.age_months} mo</span>
               <span className="capitalize">{r.sex}</span>
@@ -74,13 +83,16 @@ export default function Queue() {
                   {r.priority_level}
                 </span>
               </span>
-              {isWorker && (
-                <span className="text-right">
+              <span className="text-right flex items-center justify-end gap-3">
+                {isWorker && (
                   <button onClick={() => assess(r)} className="inline-flex items-center gap-1 text-teal-700 hover:text-teal-900 text-xs font-medium">
                     <Stethoscope size={14} /> Assess
                   </button>
-                </span>
-              )}
+                )}
+                <button onClick={() => markLeft(r)} className="inline-flex items-center gap-1 text-teal-700/50 hover:text-clay-600 text-xs">
+                  <UserX size={14} /> Left
+                </button>
+              </span>
             </div>
           ))}
         </Card>

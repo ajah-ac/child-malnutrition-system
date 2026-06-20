@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { ErrorNote } from "../components/UI.jsx";
 import { Activity } from "lucide-react";
@@ -49,6 +49,9 @@ export default function Login() {
           <button className="btn-primary w-full mt-2" onClick={handleSubmit} disabled={busy}>
             {busy ? "Signing in…" : "Sign in"}
           </button>
+          <p className="text-center text-sm text-teal-700/60 mt-1">
+            New here? <Link to="/signup" className="text-teal-700 font-medium hover:underline">Create an account</Link>
+          </p>
         </div>
       </div>
     </div>
