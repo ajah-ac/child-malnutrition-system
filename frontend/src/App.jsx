@@ -2,13 +2,17 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext.jsx";
 import ProtectedRoute from "./auth/ProtectedRoute.jsx";
 import AppShell from "./layouts/AppShell.jsx";
-import Login from "./pages/Login.jsx";
 import NewAssessment from "./pages/health_worker/NewAssessment.jsx";
 import Placeholder from "./pages/Placeholder.jsx";
 import Intake from "./pages/triage_clerk/Intake.jsx";
 import Queue from "./pages/triage_clerk/Queue.jsx";
 import MyCases from "./pages/health_worker/MyCases.jsx";
-
+import Dashboard from "./pages/supervisor/Dashboard.jsx";
+import Approvals from "./pages/supervisor/Approvals.jsx";
+import AdminUsers from "./pages/admin/Users.jsx";
+import AdminFacilities from "./pages/admin/Facilities.jsx";
+import Login from "./pages/Login.jsx";
+import Signup from "./pages/Signup.jsx";
 // Sends each role to its natural landing page
 function RoleHome() {
   const { user } = useAuth();
@@ -27,6 +31,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/signup" element={<Signup />} />
 
       {/* Health worker */}
       <Route path="/" element={<ProtectedRoute><Shell><RoleHome /></Shell></ProtectedRoute>} />
@@ -37,20 +42,12 @@ export default function App() {
       <Route path="/queue" element={<ProtectedRoute roles={["triage_clerk","health_worker"]}><Shell><Queue /></Shell></ProtectedRoute>} />
 
       {/* Supervisor (Layer 5) */}
-      <Route path="/dashboard" element={<ProtectedRoute roles={["supervisor"]}><Shell>
-        <Placeholder title="Dashboard" note="Malnutrition trends, classification counts, and the early-warning signal per district. Built in Layer 5." />
-      </Shell></ProtectedRoute>} />
-      <Route path="/approvals" element={<ProtectedRoute roles={["supervisor"]}><Shell>
-        <Placeholder title="Approvals" note="Pending health worker and clerk registrations awaiting your approval. The /api/auth/pending endpoint already exists." />
-      </Shell></ProtectedRoute>} />
+      <Route path="/dashboard" element={<ProtectedRoute roles={["supervisor"]}><Shell><Dashboard /></Shell></ProtectedRoute>} />
+      <Route path="/approvals" element={<ProtectedRoute roles={["supervisor"]}><Shell><Approvals /></Shell></ProtectedRoute>} />
 
       {/* Admin */}
-      <Route path="/users" element={<ProtectedRoute roles={["admin"]}><Shell>
-        <Placeholder title="Users" note="Manage accounts and roles across facilities." />
-      </Shell></ProtectedRoute>} />
-      <Route path="/facilities" element={<ProtectedRoute roles={["admin"]}><Shell>
-        <Placeholder title="Facilities" note="Manage districts and facilities." />
-      </Shell></ProtectedRoute>} />
+      <Route path="/users" element={<ProtectedRoute roles={["admin"]}><Shell><AdminUsers /></Shell></ProtectedRoute>} />
+      <Route path="/facilities" element={<ProtectedRoute roles={["admin"]}><Shell><AdminFacilities /></Shell></ProtectedRoute>} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
