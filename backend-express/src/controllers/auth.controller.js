@@ -5,8 +5,9 @@ import pool from "../config/db.js";
 dotenv.config();
 
 // Self-registration: triage_clerk or health_worker only, starts as 'pending'
+// Self-registration: triage_clerk or health_worker only, starts as 'pending'
 export async function register(req, res) {
-  const { name, email, password, role, district_id, facility_id } = req.body;
+  const { name, email, password, role, facility_id } = req.body;
 
   if (!["triage_clerk", "health_worker"].includes(role)) {
     return res.status(400).json({ error: "Self-registration allowed for clerk or health worker only" });
@@ -16,11 +17,16 @@ export async function register(req, res) {
   }
 
   try {
+    // Derive district from the chosen facility so the user need not know it
+    const [facRows] = await pool.query("SELECT district_id FROM facilities WHERE id = ?", [facility_id]);
+    if (!facRows.length) return res.status(400).json({ error: "Invalid facility" });
+    const derivedDistrict = facRows[0].district_id;
+
     const hash = await bcrypt.hash(password, 10);
     await pool.query(
       `INSERT INTO users (name, email, password_hash, role, district_id, facility_id, status)
        VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
-      [name, email, hash, role, district_id ?? null, facility_id]
+      [name, email, hash, role, derivedDistrict, facility_id]
     );
     res.status(201).json({ message: "Registration submitted. Awaiting supervisor approval." });
   } catch (err) {

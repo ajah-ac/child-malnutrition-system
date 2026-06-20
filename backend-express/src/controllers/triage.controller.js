@@ -2,8 +2,10 @@ import pool from "../config/db.js";
 
 const FASTAPI_URL = process.env.FASTAPI_URL || "http://127.0.0.1:8000";
 
+// How long a queue entry stays "live" before it's considered expired (hours)
+const QUEUE_TTL_HOURS = 24;
+
 // Triage clerk registers an arriving child with background features.
-// The risk model scores them; the child enters the priority queue.
 export async function intake(req, res) {
   const {
     case_id, age_months, sex,
@@ -20,7 +22,6 @@ export async function intake(req, res) {
   try {
     await conn.beginTransaction();
 
-    // 1. Create/Update the child
     await conn.query(
       `INSERT INTO children (case_id, age_months, sex, facility_id)
        VALUES (?, ?, ?, ?)
@@ -28,7 +29,6 @@ export async function intake(req, res) {
       [case_id, age_months, sex, facility_id]
     );
 
-    // 2. Call FastAPI /predict (model uses sex as 1=male/0=female)
     const aiResp = await fetch(`${FASTAPI_URL}/predict`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -48,10 +48,10 @@ export async function intake(req, res) {
     if (!aiResp.ok) throw new Error(`FastAPI /predict error: ${aiResp.status}`);
     const risk = await aiResp.json();
 
-    // 3. Save the prediction
+    // New prediction starts as 'waiting'
     await conn.query(
-      `INSERT INTO risk_predictions (case_id, risk_score, priority_level, model_version)
-       VALUES (?, ?, ?, ?)`,
+      `INSERT INTO risk_predictions (case_id, risk_score, priority_level, queue_status, model_version)
+       VALUES (?, ?, ?, 'waiting', ?)`,
       [case_id, risk.risk_score, risk.priority_level, risk.model_version]
     );
 
@@ -66,24 +66,47 @@ export async function intake(req, res) {
   }
 }
 
-// Priority queue: children with a risk prediction but not yet assessed,
-// ordered high-risk first. Health worker and triage clerk can read it.
+// Priority queue: latest 'waiting' prediction per child, within the TTL window,
+// not yet assessed, scoped to facility, ordered high-risk first.
 export async function queue(req, res) {
   const facility_id = req.user.facility_id;
   try {
     const [rows] = await pool.query(
       `SELECT c.case_id, c.age_months, c.sex,
-              rp.risk_score, rp.priority_level, rp.predicted_at
+              rp.id AS prediction_id, rp.risk_score, rp.priority_level, rp.predicted_at
        FROM children c
        JOIN risk_predictions rp ON rp.case_id = c.case_id
        LEFT JOIN assessments a ON a.case_id = c.case_id
-       WHERE c.facility_id = ? AND a.id IS NULL
+       WHERE c.facility_id = ?
+         AND a.id IS NULL
+         AND rp.queue_status = 'waiting'
+         AND rp.predicted_at >= (NOW() - INTERVAL ? HOUR)
        ORDER BY FIELD(rp.priority_level,'high','medium','low'), rp.risk_score DESC`,
-      [facility_id]
+      [facility_id, QUEUE_TTL_HOURS]
     );
     res.json(rows);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to load queue" });
+  }
+}
+
+// Manually mark a queued child as "left before assessment".
+// Keeps the prediction row; only changes its queue_status.
+export async function markLeft(req, res) {
+  const { predictionId } = req.params;
+  try {
+    const [result] = await pool.query(
+      `UPDATE risk_predictions SET queue_status = 'left'
+       WHERE id = ? AND queue_status = 'waiting'`,
+      [predictionId]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: "Queue entry not found or already cleared" });
+    }
+    res.json({ message: "Marked as left before assessment" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to update queue entry" });
   }
 }

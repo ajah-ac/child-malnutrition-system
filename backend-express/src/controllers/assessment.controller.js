@@ -62,6 +62,12 @@ export async function createAssessment(req, res) {
       [assessmentId, r.immediate_action, r.therapeutic_feeding, r.followup_guidance, r.referral, r.source]
     );
 
+    // Mark any waiting prediction for this child as assessed (drops it from queue)
+    await conn.query(
+      "UPDATE risk_predictions SET queue_status = 'assessed' WHERE case_id = ? AND queue_status = 'waiting'",
+      [case_id]
+    );
+
     await conn.commit();
 
     // 5. Return the full result to the client
