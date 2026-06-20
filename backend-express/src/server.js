@@ -4,8 +4,11 @@ import dotenv from "dotenv";
 import authRoutes from "./routes/auth.routes.js";
 import pool from "./config/db.js";
 dotenv.config();
+import dashboardRoutes from "./routes/dashboard.routes.js";
 import assessmentRoutes from "./routes/assessment.routes.js";
 import triageRoutes from "./routes/triage.routes.js";
+import adminRoutes from "./routes/admin.routes.js";
+import publicRoutes from "./routes/public.routes.js";
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -21,6 +24,8 @@ app.get("/health", async (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/assessments", assessmentRoutes);
 app.use("/api/triage", triageRoutes);
-
+app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/public", publicRoutes);
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => console.log(`NutriCare backend running on http://localhost:${PORT}`));
