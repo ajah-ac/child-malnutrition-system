@@ -62,9 +62,27 @@ export async function login(req, res) {
       { expiresIn: process.env.JWT_EXPIRES_IN }
     );
 
+    let district_name = null;
+    let facility_name = null;
+    if (user.district_id) {
+      const [[d]] = await pool.query("SELECT name FROM districts WHERE id = ?", [user.district_id]);
+      district_name = d?.name ?? null;
+    }
+    if (user.facility_id) {
+      const [[f]] = await pool.query("SELECT name FROM facilities WHERE id = ?", [user.facility_id]);
+      facility_name = f?.name ?? null;
+    }
+
     res.json({
       token,
-      user: { id: user.id, name: user.name, role: user.role, must_change_password: !!user.must_change_password },
+      user: {
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        must_change_password: !!user.must_change_password,
+        district_name,
+        facility_name,
+      },
     });
   } catch (err) {
     console.error(err);

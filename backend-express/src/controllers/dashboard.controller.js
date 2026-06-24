@@ -31,7 +31,14 @@ export async function stats(req, res) {
     rows.forEach((r) => { counts[r.classification] = r.n; total += r.n; });
     const acute = counts.SAM + counts.MAM;
     const gamProportion = total ? acute / total : 0;
-    res.json({ counts, total, acute, gamProportion: Number(gamProportion.toFixed(3)) });
+
+    let district_name = null;
+    if (req.user.district_id) {
+      const [[d]] = await pool.query("SELECT name FROM districts WHERE id = ?", [req.user.district_id]);
+      district_name = d?.name ?? null;
+    }
+
+    res.json({ counts, total, acute, gamProportion: Number(gamProportion.toFixed(3)), district_name });
   } catch (err) {
     console.error(err); res.status(500).json({ error: "Failed to load stats" });
   }
@@ -99,12 +106,21 @@ export async function earlyWarning(req, res) {
 export async function followups(req, res) {
   try {
     const f = await districtCaseFilter(req.user);
+    // Only the latest assessment per case counts, so a case with older
+    // assessments still in the window is not double-counted. Facility name is
+    // included for facility-level oversight (no child names — privacy rule).
     const [rows] = await pool.query(
-      `SELECT a.id, a.case_id, c.age_months, a.classification, a.follow_up_date, a.case_status
-       FROM assessments a JOIN children c ON c.case_id = a.case_id
+      `SELECT a.id, a.case_id, c.age_months, a.classification, a.follow_up_date,
+              a.case_status, fac.name AS facility_name
+       FROM assessments a
+       JOIN children c ON c.case_id = a.case_id
+       JOIN facilities fac ON fac.id = c.facility_id
        WHERE ${f.clause} AND a.follow_up_date IS NOT NULL
          AND a.case_status <> 'discharged'
          AND a.follow_up_date <= (CURDATE() + INTERVAL 7 DAY)
+         AND a.id = (SELECT a2.id FROM assessments a2
+                     WHERE a2.case_id = a.case_id
+                     ORDER BY a2.assessed_at DESC, a2.id DESC LIMIT 1)
        ORDER BY a.follow_up_date ASC`,
       f.params
     );

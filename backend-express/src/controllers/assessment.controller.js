@@ -1,3 +1,11 @@
+// PRIVACY RULE: child names (first_name, last_name) are part of the
+// care interface ONLY. They must not appear in:
+//   - exports (CSV, Excel, PDF) — see dashboard.controller.js
+//   - AI service calls (predict, recommend) — see the fetch() bodies below
+//   - surveillance dashboard aggregates
+// If you add a new endpoint that returns child data, decide explicitly
+// whether names belong, and document the choice.
+
 import pool from "../config/db.js";
 
 const FASTAPI_URL = process.env.FASTAPI_URL || "http://localhost:8000";
@@ -14,7 +22,8 @@ function followUpDate(classification) {
 }
 
 export async function createAssessment(req, res) {
-  const { case_id, age_months, sex, weight, height, muac, oedema } = req.body;
+  const { case_id, first_name, last_name, age_months, sex,
+    weight, height, muac, oedema } = req.body;
   const facility_id = req.user.facility_id;
   const assessed_by = req.user.id;
 
@@ -28,13 +37,17 @@ export async function createAssessment(req, res) {
 
     // 1. Ensure the child exists (create if first assessment)
     await conn.query(
-      `INSERT INTO children (case_id, age_months, sex, facility_id)
-       VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE age_months = VALUES(age_months)`,
-      [case_id, age_months, sex, facility_id]
+     `INSERT INTO children (case_id, first_name, last_name, age_months, sex, facility_id)
+   VALUES (?, ?, ?, ?, ?, ?)
+   ON DUPLICATE KEY UPDATE
+     first_name = COALESCE(VALUES(first_name), first_name),
+     last_name  = COALESCE(VALUES(last_name),  last_name),
+     age_months = VALUES(age_months)`,
+  [case_id, first_name || null, last_name || null, age_months, sex, facility_id]
     );
 
     // 2. Call FastAPI for classification + recommendation
+    // PRIVACY: names are deliberately NOT included in this payload.
     const aiResp = await fetch(`${FASTAPI_URL}/recommend`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -74,6 +87,8 @@ export async function createAssessment(req, res) {
     res.status(201).json({
       assessment_id: assessmentId,
       case_id,
+      first_name: first_name || null,
+      last_name: last_name || null,
       classification: ai.classification,
       whz: ai.whz, haz: ai.haz, waz: ai.waz,
       follow_up_date: fu,
@@ -88,13 +103,16 @@ export async function createAssessment(req, res) {
   }
 }
 
-// Retrieve a saved assessment + its cached recommendation (no re-call to AI)
+// Retrieve a saved assessment + child info + cached recommendation (no re-call to AI)
 export async function getAssessment(req, res) {
   const { id } = req.params;
   try {
     const [rows] = await pool.query(
-      `SELECT a.*, r.immediate_action, r.therapeutic_feeding, r.followup_guidance, r.referral, r.source
-       FROM assessments a LEFT JOIN recommendations r ON r.assessment_id = a.id
+      `SELECT a.*, c.first_name, c.last_name, c.age_months, c.sex,
+              r.immediate_action, r.therapeutic_feeding, r.followup_guidance, r.referral, r.source
+       FROM assessments a
+       JOIN children c ON c.case_id = a.case_id
+       LEFT JOIN recommendations r ON r.assessment_id = a.id
        WHERE a.id = ?`,
       [id]
     );
@@ -111,7 +129,7 @@ export async function getAssessment(req, res) {
 export async function listMyCases(req, res) {
   try {
     const [rows] = await pool.query(
-      `SELECT a.id, a.case_id, c.age_months, c.sex,
+      `SELECT a.id, a.case_id, c.first_name, c.last_name, c.age_months, c.sex,
               a.classification, a.whz, a.assessed_at, a.follow_up_date, a.case_status
        FROM assessments a
        JOIN children c ON c.case_id = a.case_id

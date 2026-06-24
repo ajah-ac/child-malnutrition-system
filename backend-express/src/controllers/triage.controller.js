@@ -1,3 +1,11 @@
+// PRIVACY RULE: child names (first_name, last_name) are part of the
+// care interface ONLY. They must not appear in:
+//   - exports (CSV, Excel, PDF) — see dashboard.controller.js
+//   - AI service calls (predict, recommend) — see the fetch() body below
+//   - surveillance dashboard aggregates
+// If you add a new endpoint that returns child data, decide explicitly
+// whether names belong, and document the choice.
+
 import pool from "../config/db.js";
 
 const FASTAPI_URL = process.env.FASTAPI_URL || "http://127.0.0.1:8000";
@@ -8,7 +16,7 @@ const QUEUE_TTL_HOURS = 24;
 // Triage clerk registers an arriving child with background features.
 export async function intake(req, res) {
   const {
-    case_id, age_months, sex,
+    case_id, first_name, last_name, age_months, sex,
     birth_order, birth_interval, mother_educ, wealth,
     urban, diarrhea, fever, region,
   } = req.body;
@@ -23,12 +31,16 @@ export async function intake(req, res) {
     await conn.beginTransaction();
 
     await conn.query(
-      `INSERT INTO children (case_id, age_months, sex, facility_id)
-       VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE age_months = VALUES(age_months)`,
-      [case_id, age_months, sex, facility_id]
+      `INSERT INTO children (case_id, first_name, last_name, age_months, sex, facility_id)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         first_name = COALESCE(VALUES(first_name), first_name),
+         last_name  = COALESCE(VALUES(last_name),  last_name),
+         age_months = VALUES(age_months)`,
+      [case_id, first_name || null, last_name || null, age_months, sex, facility_id]
     );
 
+    // PRIVACY: names are deliberately NOT included in this payload.
     const aiResp = await fetch(`${FASTAPI_URL}/predict`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -56,7 +68,12 @@ export async function intake(req, res) {
     );
 
     await conn.commit();
-    res.status(201).json({ case_id, ...risk });
+    res.status(201).json({
+      case_id,
+      first_name: first_name || null,
+      last_name: last_name || null,
+      ...risk,
+    });
   } catch (err) {
     await conn.rollback();
     console.error(err);
@@ -72,7 +89,7 @@ export async function queue(req, res) {
   const facility_id = req.user.facility_id;
   try {
     const [rows] = await pool.query(
-      `SELECT c.case_id, c.age_months, c.sex,
+      `SELECT c.case_id, c.first_name, c.last_name, c.age_months, c.sex,
               rp.id AS prediction_id, rp.risk_score, rp.priority_level, rp.predicted_at
        FROM children c
        JOIN risk_predictions rp ON rp.case_id = c.case_id
