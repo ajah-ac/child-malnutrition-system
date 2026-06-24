@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import api from "../../api/client.js";
+import { useAuth } from "../../auth/AuthContext.jsx";
 import { Card, Spinner, EmptyState, ErrorNote } from "../../components/UI.jsx";
 import { Check, RefreshCw } from "lucide-react";
 
 const ROLE_LABEL = { health_worker: "Health Worker", triage_clerk: "Triage Clerk" };
 
 export default function Approvals() {
+  const { user } = useAuth();
+  const districtLabel = user.district_name ? `${user.district_name} District` : "your district";
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
@@ -41,14 +44,14 @@ export default function Approvals() {
           <RefreshCw size={15} /> Refresh
         </button>
       </div>
-      <p className="text-teal-700/60 mb-6">Pending registrations in your district awaiting approval.</p>
+      <p className="text-teal-700/60 mb-6">Pending registrations in {districtLabel} awaiting approval.</p>
 
       <ErrorNote message={error} />
       {msg && <div className="text-sm text-teal-700 bg-teal-50 border border-teal-100 rounded-lg px-3 py-2 mb-4">{msg}</div>}
 
       {rows === null && <Spinner label="Loading pending users" />}
       {rows && rows.length === 0 && (
-        <EmptyState title="Nothing pending" hint="New self-registrations in your district will appear here for approval." />
+        <EmptyState title="Nothing pending" hint={`New self-registrations in ${districtLabel} will appear here for approval.`} />
       )}
       {rows && rows.length > 0 && (
         <Card className="p-0 overflow-hidden">

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import api from "../../api/client.js";
+import { useAuth } from "../../auth/AuthContext.jsx";
 import { Card, ErrorNote } from "../../components/UI.jsx";
+import Header from "../../layouts/Header.jsx";
 import { UserPlus, ArrowRight } from "lucide-react";
 
 const BLANK = {
@@ -10,13 +12,16 @@ const BLANK = {
 };
 
 // region codes from RDHS v024 (1..5). Labels approximate; adjust to your mapping.
+// v024 codes per RDHS 2019-20 (verified against the survey MAP file):
+// 1=Kigali, 2=South, 3=West (Ngororero is here), 4=North, 5=East
 const REGIONS = [
-  ["1", "City of Kigali"], ["2", "Southern"], ["3", "Western"],
-  ["4", "Northern"], ["5", "Eastern"],
+  ["1", "Kigali City"], ["2", "Southern Province"], ["3", "Western Province"],
+  ["4", "Northern Province"], ["5", "Eastern Province"],
 ];
 const EDUC = [["0", "None"], ["1", "Primary"], ["2", "Secondary"], ["3", "Higher"]];
 
 export default function Intake() {
+  const { user } = useAuth();
   const [form, setForm] = useState(BLANK);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
@@ -57,8 +62,12 @@ export default function Intake() {
 
   return (
     <div>
-      <h1 className="font-display text-3xl text-teal-800 mb-1">Intake</h1>
-      <p className="text-teal-700/60 mb-6">Register an arriving child. The risk model scores and prioritises them for screening.</p>
+      <Header
+        title="Intake"
+        subtitle={user.facility_name
+          ? `${user.facility_name} · Register an arriving child for risk scoring`
+          : "Register an arriving child. The risk model scores and prioritises them for screening."}
+      />
 
       <Card className="mb-6">
         <div className="grid grid-cols-2 gap-4">
