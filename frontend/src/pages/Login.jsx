@@ -26,7 +26,7 @@ export default function Login() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-teal-800 px-4">
-      <div className="bg-white rounded-2xl p-8 w-full max-w-sm">
+      <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-sm">
         <div className="text-center mb-6">
           <div className="inline-flex items-center justify-center w-12 h-12 bg-teal-50 rounded-xl mb-3">
             <Activity className="text-teal-700" size={24} />

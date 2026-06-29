@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../../api/client.js";
-import { Card, Spinner, EmptyState, ErrorNote, SuccessNote } from "../../components/UI.jsx";
+import { Card, SkeletonTable, EmptyState, ErrorNote, SuccessNote } from "../../components/UI.jsx";
 import { UserPlus, RefreshCw, Pencil, X, Check } from "lucide-react";
 
 const ROLE_LABEL = { health_worker: "Health Worker", triage_clerk: "Triage Clerk", supervisor: "Supervisor", admin: "Admin" };
@@ -94,10 +94,11 @@ export default function Users() {
         </Card>
       )}
 
-      {users === null && <Spinner label="Loading users" />}
+      {users === null && <SkeletonTable rows={6} cols={5} />}
       {users && users.length === 0 && <EmptyState title="No users" />}
       {users && users.length > 0 && (
-        <Card className="p-0 overflow-hidden">
+        <Card className="p-0 overflow-x-auto">
+          <div className="min-w-[640px]">
           <div className="grid grid-cols-[1.3fr_1.6fr_1fr_1fr_1fr] px-5 py-3 bg-sand text-xs uppercase tracking-wide text-teal-700/60">
             <span>Name</span><span>Email</span><span>Role</span><span>Scope</span><span className="text-right">Status / Edit</span>
           </div>
@@ -113,8 +114,8 @@ export default function Users() {
                 {districts.map((d)=> <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
               <span className="text-right flex items-center justify-end gap-2">
-                <button onClick={()=>saveEdit(u.id)} className="text-teal-700 hover:text-teal-900"><Check size={16}/></button>
-                <button onClick={()=>setEditId(null)} className="text-teal-700/50 hover:text-clay-600"><X size={16}/></button>
+                <button onClick={()=>saveEdit(u.id)} aria-label="Save changes" className="text-teal-700 hover:text-teal-900"><Check size={16}/></button>
+                <button onClick={()=>setEditId(null)} aria-label="Cancel editing" className="text-teal-700/50 hover:text-clay-600"><X size={16}/></button>
               </span>
             </div>
           ) : (
@@ -124,11 +125,12 @@ export default function Users() {
               <span>{ROLE_LABEL[u.role]||u.role}</span>
               <span className="text-teal-700/70 text-xs">{u.facility_name || u.district_name || "—"}</span>
               <span className="text-right flex items-center justify-end gap-3">
-                <button onClick={()=>startEdit(u)} className="text-teal-700/60 hover:text-teal-800"><Pencil size={14}/></button>
+                <button onClick={()=>startEdit(u)} aria-label={`Edit ${u.name}`} className="text-teal-700/60 hover:text-teal-800"><Pencil size={14}/></button>
                 <button onClick={()=>toggleStatus(u)} className={`text-xs font-medium ${STATUS_STYLE[u.status]||""} hover:underline`}>{u.status}</button>
               </span>
             </div>
           ))}
+          </div>
         </Card>
       )}
     </div>

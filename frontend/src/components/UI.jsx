@@ -1,8 +1,42 @@
-// Small shared UI primitives: Card, Spinner, EmptyState, Toast, Badge
+// Small shared UI primitives: Card, Button, Spinner, Skeleton, EmptyState, Notes, Badge
 import { AlertCircle, CheckCircle2, Inbox, Loader2 } from "lucide-react";
 
 export function Card({ children, className = "" }) {
-  return <div className={`bg-white rounded-xl border border-teal-100 p-6 ${className}`}>{children}</div>;
+  return <div className={`bg-white rounded-xl border border-teal-100 shadow-sm p-6 ${className}`}>{children}</div>;
+}
+
+// Shared button. variant: "primary" (default) | "secondary". Forwards the rest.
+export function Button({ variant = "primary", className = "", children, ...rest }) {
+  const base = variant === "secondary" ? "btn-secondary" : "btn-primary";
+  return (
+    <button className={`${base} ${className}`} {...rest}>
+      {children}
+    </button>
+  );
+}
+
+export function Skeleton({ className = "" }) {
+  return <div className={`skeleton ${className}`} aria-hidden="true" />;
+}
+
+// Placeholder shaped like a data table while its rows load.
+export function SkeletonTable({ rows = 5, cols = 4 }) {
+  return (
+    <div className="bg-white rounded-xl border border-teal-100 shadow-sm overflow-hidden" role="status" aria-label="Loading">
+      <div className="px-5 py-3 bg-sand flex gap-4">
+        {Array.from({ length: cols }).map((_, i) => (
+          <Skeleton key={i} className="h-3 flex-1" />
+        ))}
+      </div>
+      {Array.from({ length: rows }).map((_, r) => (
+        <div key={r} className="px-5 py-3.5 border-t border-teal-50 flex gap-4 items-center">
+          {Array.from({ length: cols }).map((_, c) => (
+            <Skeleton key={c} className="h-4 flex-1" />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function Spinner({ label = "Loading" }) {

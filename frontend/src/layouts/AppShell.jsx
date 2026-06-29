@@ -64,16 +64,16 @@ export default function AppShell({ children }) {
           <Activity size={20} className="text-clay-100" />
           <span className="font-display text-lg">NutriCare</span>
         </div>
-        <button onClick={() => setMobileOpen(true)} className="p-1.5"><Menu size={22} /></button>
+        <button onClick={() => setMobileOpen(true)} aria-label="Open navigation menu" aria-expanded={mobileOpen} className="p-1.5"><Menu size={22} /></button>
       </div>
 
       {/* Sidebar (overlay on mobile, static on sm+) */}
       {mobileOpen && (
         <div className="sm:hidden fixed inset-0 bg-black/40 z-40" onClick={() => setMobileOpen(false)} />
       )}
-      <aside className={`w-60 bg-teal-800 text-teal-50 flex flex-col shrink-0 fixed sm:static inset-y-0 left-0 z-50 transform transition-transform ${mobileOpen ? "translate-x-0" : "-translate-x-full"} sm:translate-x-0`}>
+      <aside aria-label="Sidebar" className={`w-60 bg-teal-800 text-teal-50 flex flex-col shrink-0 fixed sm:static inset-y-0 left-0 z-50 transform transition-transform ${mobileOpen ? "translate-x-0" : "-translate-x-full"} sm:translate-x-0`}>
         <div className="sm:hidden flex justify-end px-4 pt-3">
-          <button onClick={() => setMobileOpen(false)} className="text-teal-100"><X size={20} /></button>
+          <button onClick={() => setMobileOpen(false)} aria-label="Close navigation menu" className="text-teal-100"><X size={20} /></button>
         </div>
         <div className="px-5 py-5 flex items-center gap-2 border-b border-teal-700">
           <Activity size={22} className="text-clay-100" />
@@ -91,7 +91,7 @@ export default function AppShell({ children }) {
             )}
           </div>
         </div>
-        <nav className="flex-1 px-3 py-4 space-y-1">
+        <nav aria-label="Primary" className="flex-1 px-3 py-4 space-y-1">
           {nav.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}

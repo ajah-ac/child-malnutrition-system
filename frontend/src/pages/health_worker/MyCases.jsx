@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import api from "../../api/client.js";
 import { useAuth } from "../../auth/AuthContext.jsx";
 import Header from "../../layouts/Header.jsx";
-import { Card, Spinner, EmptyState, ErrorNote, ClassBadge } from "../../components/UI.jsx";
+import { SkeletonTable, EmptyState, ErrorNote, ClassBadge } from "../../components/UI.jsx";
+import DataTable from "../../components/DataTable.jsx";
 import { Download, ChevronDown, FileText, FileSpreadsheet, File } from "lucide-react";
 import { exportCasesReport } from "../../utils/reportExport.js";
 
@@ -101,7 +102,7 @@ export default function MyCases() {
       />
 
       <ErrorNote message={error} />
-      {rows === null && <Spinner label="Loading cases" />}
+      {rows === null && <SkeletonTable rows={6} cols={6} />}
       {rows && rows.length === 0 && (
         <EmptyState title="No cases yet" hint="Assessments you submit will appear here with their classification and follow-up." />
       )}
@@ -109,24 +110,23 @@ export default function MyCases() {
         <EmptyState title="No matches" hint="Try a different case ID or name." />
       )}
       {filtered && filtered.length > 0 && (
-        <Card className="p-0 overflow-hidden">
-          <div className="grid grid-cols-[1fr_1.1fr_0.6fr_1fr_0.6fr_1.2fr] px-5 py-3 bg-sand text-xs uppercase tracking-wide text-teal-700/60">
-            <span>Case ID</span><span>Name</span><span>Age</span><span>Classification</span><span>WHZ</span><span>Follow-up</span>
-          </div>
-          {filtered.map((r) => {
-            const fs = followStatus(r.follow_up_date, r.case_status);
-            return (
-              <div key={r.id} onClick={() => navigate(`/cases/${r.id}`)} className="grid grid-cols-[1fr_1.1fr_0.6fr_1fr_0.6fr_1.2fr] px-5 py-3 border-t border-teal-50 text-sm items-center cursor-pointer hover:bg-sand/60">
-                <span className="font-medium text-teal-800">{r.case_id}</span>
-                <span className="text-teal-800">{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</span>
-                <span>{r.age_months} mo</span>
-                <span><ClassBadge value={r.classification} /></span>
-                <span>{r.whz}</span>
-                <span className={fs.cls}>{fs.label}</span>
-              </div>
-            );
-          })}
-        </Card>
+        <DataTable
+          rows={filtered}
+          rowKey={(r) => r.id}
+          onRowClick={(r) => navigate(`/cases/${r.id}`)}
+          caption="Your submitted cases, most recent first"
+          columns={[
+            { key: "case_id", header: "Case ID", render: (r) => <span className="font-medium text-teal-800">{r.case_id}</span> },
+            { key: "name", header: "Name", render: (r) => <span className="text-teal-800">{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</span> },
+            { key: "age", header: "Age", render: (r) => `${r.age_months} mo` },
+            { key: "classification", header: "Classification", render: (r) => <ClassBadge value={r.classification} /> },
+            { key: "whz", header: "WHZ", render: (r) => r.whz },
+            { key: "followup", header: "Follow-up", render: (r) => {
+              const fs = followStatus(r.follow_up_date, r.case_status);
+              return <span className={fs.cls}>{fs.label}</span>;
+            } },
+          ]}
+        />
       )}
     </div>
   );

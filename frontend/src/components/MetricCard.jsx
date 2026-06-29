@@ -9,7 +9,7 @@ export function MetricCard({ icon: Icon, label, value, accent = "teal", trend, t
   }[accent] || { bg: "bg-teal-50", icon: "text-teal-700", text: "text-teal-800" };
 
   return (
-    <div className="bg-white rounded-xl border border-teal-100 p-4 flex items-center justify-between">
+    <div className="bg-white rounded-xl border border-teal-100 shadow-sm p-4 flex items-center justify-between transition-shadow hover:shadow-md">
       <div>
         <p className="text-xs text-teal-700/60 mb-1">{label}</p>
         <p className={`font-display text-3xl ${ACCENT.text}`}>{value}</p>

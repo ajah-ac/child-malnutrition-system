@@ -133,28 +133,30 @@ export default function Home() {
           <div className="p-6"><EmptyState title="Queue is empty" hint="Children registered by the triage clerk will appear here." /></div>
         )}
         {queue && queue.length > 0 && (
-          <>
-            <div className="grid grid-cols-[1fr_1.2fr_0.5fr_0.9fr_0.7fr] px-5 py-2.5 bg-sand text-xs uppercase tracking-wide text-teal-700/60">
-              <span>Case ID</span><span>Child name</span><span>Age</span><span>Risk score</span><span className="text-right">Action</span>
-            </div>
-            {queue.slice(0, 5).map((r) => (
-              <div key={r.case_id} className="grid grid-cols-[1fr_1.2fr_0.5fr_0.9fr_0.7fr] px-5 py-3 border-t border-teal-50 text-sm items-center">
-                <span className="font-medium text-teal-800">#{r.case_id}</span>
-                <span className="text-teal-800">{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</span>
-                <span>{r.age_months}m</span>
-                <span>
-                  <span className={`px-2.5 py-1 rounded-md text-xs font-medium ${RISK_STYLE[r.priority_level]}`}>
-                    {r.priority_level === "high" ? "▲ High Risk" : r.priority_level === "medium" ? "● Moderate" : "● Stable"}
-                  </span>
-                </span>
-                <span className="text-right">
-                  <button onClick={() => assess(r)} className="inline-flex items-center gap-1 btn-primary !py-1.5 !px-3 text-xs">
-                    <Stethoscope size={13} /> Assess
-                  </button>
-                </span>
+          <div className="overflow-x-auto">
+            <div className="min-w-[560px]">
+              <div className="grid grid-cols-[1fr_1.2fr_0.5fr_0.9fr_0.7fr] px-5 py-2.5 bg-sand text-xs uppercase tracking-wide text-teal-700/60">
+                <span>Case ID</span><span>Child name</span><span>Age</span><span>Risk score</span><span className="text-right">Action</span>
               </div>
-            ))}
-          </>
+              {queue.slice(0, 5).map((r) => (
+                <div key={r.case_id} className="grid grid-cols-[1fr_1.2fr_0.5fr_0.9fr_0.7fr] px-5 py-3 border-t border-teal-50 text-sm items-center">
+                  <span className="font-medium text-teal-800">#{r.case_id}</span>
+                  <span className="text-teal-800">{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</span>
+                  <span>{r.age_months}m</span>
+                  <span>
+                    <span className={`px-2.5 py-1 rounded-md text-xs font-medium ${RISK_STYLE[r.priority_level]}`}>
+                      {r.priority_level === "high" ? "▲ High Risk" : r.priority_level === "medium" ? "● Moderate" : "● Stable"}
+                    </span>
+                  </span>
+                  <span className="text-right">
+                    <button onClick={() => assess(r)} aria-label={`Assess case ${r.case_id}`} className="inline-flex items-center gap-1 btn-primary !py-1.5 !px-3 text-xs">
+                      <Stethoscope size={13} /> Assess
+                    </button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </Card>
 
@@ -179,32 +181,34 @@ export default function Home() {
         )}
 
         {cases && followups.length > 0 && (
-          <>
-            <div className="grid grid-cols-[1fr_1.2fr_0.8fr_0.9fr_0.7fr] px-5 py-2.5 bg-sand text-xs uppercase tracking-wide text-teal-700/60">
-              <span>Case ID</span><span>Child name</span><span>Classification</span><span>Urgency</span><span className="text-right">Action</span>
-            </div>
-            {followups.map((c) => {
-              const days = daysFromToday(c.follow_up_date);
-              const urg = urgency(days);
-              return (
-                <div key={c.case_id} className={`grid grid-cols-[1fr_1.2fr_0.8fr_0.9fr_0.7fr] px-5 py-3 border-t border-teal-50 text-sm items-center transition ${rowAccent(days)}`}>
-                  <span className="font-medium text-teal-800">#{c.case_id}</span>
-                  <span className="text-teal-800">{[c.first_name, c.last_name].filter(Boolean).join(" ") || "—"}</span>
-                  <span>
-                    <span className={`px-2 py-0.5 rounded-md text-xs font-medium ${CLASS_STYLE[c.classification] || "bg-teal-50 text-teal-700"}`}>
-                      {c.classification || "—"}
+          <div className="overflow-x-auto">
+            <div className="min-w-[560px]">
+              <div className="grid grid-cols-[1fr_1.2fr_0.8fr_0.9fr_0.7fr] px-5 py-2.5 bg-sand text-xs uppercase tracking-wide text-teal-700/60">
+                <span>Case ID</span><span>Child name</span><span>Classification</span><span>Urgency</span><span className="text-right">Action</span>
+              </div>
+              {followups.map((c) => {
+                const days = daysFromToday(c.follow_up_date);
+                const urg = urgency(days);
+                return (
+                  <div key={c.case_id} className={`grid grid-cols-[1fr_1.2fr_0.8fr_0.9fr_0.7fr] px-5 py-3 border-t border-teal-50 text-sm items-center transition ${rowAccent(days)}`}>
+                    <span className="font-medium text-teal-800">#{c.case_id}</span>
+                    <span className="text-teal-800">{[c.first_name, c.last_name].filter(Boolean).join(" ") || "—"}</span>
+                    <span>
+                      <span className={`px-2 py-0.5 rounded-md text-xs font-medium ${CLASS_STYLE[c.classification] || "bg-teal-50 text-teal-700"}`}>
+                        {c.classification || "—"}
+                      </span>
                     </span>
-                  </span>
-                  <span className={urg.cls}>{urg.text}</span>
-                  <span className="text-right">
-                    <button onClick={() => assess(c)} className="inline-flex items-center gap-1 btn-primary !py-1.5 !px-3 text-xs">
-                      <Stethoscope size={13} /> Follow up
-                    </button>
-                  </span>
-                </div>
-              );
-            })}
-          </>
+                    <span className={urg.cls}>{urg.text}</span>
+                    <span className="text-right">
+                      <button onClick={() => assess(c)} aria-label={`Follow up case ${c.case_id}`} className="inline-flex items-center gap-1 btn-primary !py-1.5 !px-3 text-xs">
+                        <Stethoscope size={13} /> Follow up
+                      </button>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         )}
       </Card>
     </div>
