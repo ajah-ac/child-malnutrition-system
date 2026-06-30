@@ -7,6 +7,7 @@ import { SkeletonTable, EmptyState, ErrorNote, ClassBadge } from "../../componen
 import DataTable from "../../components/DataTable.jsx";
 import { Download, ChevronDown, FileText, FileSpreadsheet, File } from "lucide-react";
 import { exportCasesReport } from "../../utils/reportExport.js";
+import { isClosed, statusLabel } from "../../constants/caseStatus.js";
 
 function CasesReportDropdown({ cases }) {
   const [open, setOpen] = useState(false);
@@ -51,7 +52,10 @@ function CasesReportDropdown({ cases }) {
 }
 
 function followStatus(dateStr, caseStatus) {
-  if (caseStatus === "discharged") return { label: "Discharged", cls: "text-teal-700/60" };
+  if (isClosed(caseStatus)) {
+    const cls = caseStatus === "recovered" ? "text-teal-700 font-medium" : "text-clay-700 font-medium";
+    return { label: statusLabel(caseStatus), cls };
+  }
   if (!dateStr) return { label: "—", cls: "text-teal-700/40" };
   const today = new Date(); today.setHours(0,0,0,0);
   const due = new Date(dateStr);

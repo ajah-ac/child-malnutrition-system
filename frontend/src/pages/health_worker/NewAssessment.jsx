@@ -4,7 +4,7 @@ import api from "../../api/client.js";
 import Header from "../../layouts/Header.jsx";
 import { Card, ErrorNote, ClassBadge, Spinner } from "../../components/UI.jsx";
 import { ZScoreCard } from "../../components/ZScoreCard.jsx";
-import { Sparkles, ArrowRight, UserCircle2, Ruler, ShieldCheck, ListChecks, Syringe, CalendarCheck2 } from "lucide-react";
+import { Sparkles, ArrowRight, UserCircle2, Ruler, ShieldCheck, ListChecks, Syringe, CalendarCheck2, HeartPulse, CheckCircle2 } from "lucide-react";
 
 const BLANK = { case_id: "", first_name: "", last_name: "", age_months: "", sex: "male", weight: "", height: "", muac: "", oedema: false };
 
@@ -21,6 +21,8 @@ export default function NewAssessment() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [fromQueue, setFromQueue] = useState(false);
+  const [recovered, setRecovered] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -34,8 +36,20 @@ export default function NewAssessment() {
     }
   }, [location.state]);
 
+  async function confirmRecovery() {
+    setConfirming(true); setError("");
+    try {
+      await api.patch(`/assessments/${result.assessment_id}/outcome`, { outcome: "recovered" });
+      setRecovered(true);
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not confirm recovery.");
+    } finally {
+      setConfirming(false);
+    }
+  }
+
   async function submit() {
-    setError(""); setBusy(true); setResult(null);
+    setError(""); setBusy(true); setResult(null); setRecovered(false);
     try {
       const payload = {
         case_id: form.case_id,
@@ -179,6 +193,30 @@ export default function NewAssessment() {
               )}
             </div>
           </div>
+
+          {result.recovery_suggested && (
+            recovered ? (
+              <div className="flex items-center gap-3 bg-teal-50 border border-teal-100 rounded-lg px-4 py-3 mb-5">
+                <CheckCircle2 size={18} className="text-teal-700 shrink-0" />
+                <p className="text-sm text-teal-800">
+                  Recovery confirmed — case closed as <span className="font-medium">Recovered</span>.
+                </p>
+              </div>
+            ) : (
+              <div className="flex items-start gap-3 bg-teal-50 border border-teal-100 rounded-lg px-4 py-3 mb-5">
+                <HeartPulse size={18} className="text-teal-700 mt-0.5 shrink-0" />
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-teal-800">This child appears to have recovered</p>
+                  <p className="text-xs text-teal-700/70 mt-0.5">
+                    Now classifies Normal after earlier malnutrition. Confirm to close the case as recovered.
+                  </p>
+                </div>
+                <button onClick={confirmRecovery} disabled={confirming} className="btn-primary !py-1.5 !px-3 text-xs shrink-0">
+                  {confirming ? "Saving…" : "Confirm recovery"}
+                </button>
+              </div>
+            )
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
             <ZScoreCard label="WHZ" fullName="Weight-for-height" value={result.whz} />

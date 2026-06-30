@@ -6,7 +6,7 @@ import Header from "../../layouts/Header.jsx";
 import { UserPlus, ArrowRight } from "lucide-react";
 
 const BLANK = {
-  case_id: "", age_months: "", sex: "male",
+  case_id: "", first_name: "", last_name: "", age_months: "", sex: "male",
   birth_order: "1", birth_interval: "24", mother_educ: "0",
   wealth: "3", urban: "0", diarrhea: "0", fever: "0", region: "1",
 };
@@ -33,6 +33,8 @@ export default function Intake() {
     try {
       const payload = {
         case_id: form.case_id,
+        first_name: form.first_name || null,
+        last_name: form.last_name || null,
         age_months: Number(form.age_months),
         sex: form.sex,
         birth_order: Number(form.birth_order),
@@ -74,6 +76,14 @@ export default function Intake() {
           <div className="col-span-2">
             <label className="text-sm text-teal-700/80 block mb-1">Case ID</label>
             <input className="field" value={form.case_id} onChange={(e) => set("case_id", e.target.value)} placeholder="2026-NGR-0119" />
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">First name</label>
+            <input className="field" value={form.first_name} onChange={(e) => set("first_name", e.target.value)} placeholder="Amara" />
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Last name <span className="text-teal-700/40">optional</span></label>
+            <input className="field" value={form.last_name} onChange={(e) => set("last_name", e.target.value)} />
           </div>
           <div>
             <label className="text-sm text-teal-700/80 block mb-1">Age (months)</label>
@@ -138,7 +148,11 @@ export default function Intake() {
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-teal-700/60">Case {result.case_id}</p>
+              <p className="text-sm text-teal-700/60">
+                Case {result.case_id}
+                {[result.first_name, result.last_name].filter(Boolean).join(" ") &&
+                  ` · ${[result.first_name, result.last_name].filter(Boolean).join(" ")}`}
+              </p>
               <p className="font-display text-xl text-teal-800">Risk assessed</p>
             </div>
             <div className="text-right">

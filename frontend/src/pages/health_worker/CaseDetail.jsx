@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../../api/client.js";
+import { useAuth } from "../../auth/AuthContext.jsx";
 import { Card, Spinner, ErrorNote, ClassBadge } from "../../components/UI.jsx";
 import { ZScoreCard } from "../../components/ZScoreCard.jsx";
-import { ArrowLeft, Sparkles, ShieldCheck, Syringe, ListChecks, CalendarCheck2 } from "lucide-react";
+import { EXIT_OUTCOMES, isClosed, isOpen, statusLabel, statusBadgeClass } from "../../constants/caseStatus.js";
+import { ArrowLeft, Sparkles, ShieldCheck, Syringe, ListChecks, CalendarCheck2, HeartPulse, RotateCcw } from "lucide-react";
 
 const PATHWAY_STEPS = [
   { key: "immediate_action", title: "Immediate action", icon: ShieldCheck },
@@ -15,24 +17,39 @@ const PATHWAY_STEPS = [
 export default function CaseDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [c, setC] = useState(null);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const { data } = await api.get(`/assessments/${id}`);
-        setC(data);
-      } catch (err) {
-        setError(err.response?.data?.error || "Failed to load case.");
-      }
-    })();
-  }, [id]);
+  async function load() {
+    try {
+      const { data } = await api.get(`/assessments/${id}`);
+      setC(data);
+    } catch (err) {
+      setError(err.response?.data?.error || "Failed to load case.");
+    }
+  }
+  useEffect(() => { load(); }, [id]);
+
+  async function setOutcome(outcome) {
+    setBusy(true); setError("");
+    try {
+      const { data } = await api.patch(`/assessments/${id}/outcome`, { outcome });
+      // The returned status is the case's current state — reflect it directly.
+      setC((prev) => ({ ...prev, case_status: data.case_status, recovery_suggested: false }));
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not update the case outcome.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (error) return <div><BackBtn nav={navigate} /><ErrorNote message={error} /></div>;
   if (!c) return <div><BackBtn nav={navigate} /><Spinner label="Loading case" /></div>;
 
   const fullName = [c.first_name, c.last_name].filter(Boolean).join(" ");
+  const isHealthWorker = user.role === "health_worker";
   const SEVERITY_NOTE = {
     SAM: "Immediate intervention required",
     MAM: "Enrol in supplementary feeding",
@@ -107,8 +124,55 @@ export default function CaseDetail() {
         <div className="grid grid-cols-3 gap-3 text-sm">
           <div><p className="text-xs text-teal-700/60">Assessed</p><p className="text-teal-800">{new Date(c.assessed_at).toLocaleDateString()}</p></div>
           <div><p className="text-xs text-teal-700/60">Follow-up</p><p className="text-teal-800">{c.follow_up_date || "—"}</p></div>
-          <div><p className="text-xs text-teal-700/60">Status</p><p className="text-teal-800 capitalize">{c.case_status}</p></div>
+          <div>
+            <p className="text-xs text-teal-700/60">Status</p>
+            <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-md text-xs font-medium ${statusBadgeClass(c.case_status)}`}>
+              {statusLabel(c.case_status)}
+            </span>
+          </div>
         </div>
+
+        {isHealthWorker && (
+          <div className="border-t border-teal-50 mt-4 pt-4">
+            {c.recovery_suggested && isOpen(c.case_status) && (
+              <div className="flex items-start gap-3 bg-teal-50 border border-teal-100 rounded-lg px-4 py-3 mb-3">
+                <HeartPulse size={18} className="text-teal-700 mt-0.5 shrink-0" />
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-teal-800">This child appears to have recovered</p>
+                  <p className="text-xs text-teal-700/70 mt-0.5">
+                    Now classifies Normal after earlier malnutrition. Confirm to close the case as recovered.
+                  </p>
+                </div>
+                <button onClick={() => setOutcome("recovered")} disabled={busy} className="btn-primary !py-1.5 !px-3 text-xs shrink-0">
+                  Confirm recovery
+                </button>
+              </div>
+            )}
+
+            {isClosed(c.case_status) ? (
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <p className="text-sm text-teal-700/70">
+                  Case closed as <span className="font-medium text-teal-800">{statusLabel(c.case_status)}</span>.
+                </p>
+                <button onClick={() => setOutcome("in_treatment")} disabled={busy} className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5">
+                  <RotateCcw size={13} /> Reopen case
+                </button>
+              </div>
+            ) : (
+              <div>
+                <p className="text-xs text-teal-700/60 mb-2">Record case outcome</p>
+                <div className="flex flex-wrap gap-2">
+                  {EXIT_OUTCOMES.map((o) => (
+                    <button key={o.value} onClick={() => setOutcome(o.value)} disabled={busy}
+                      className="btn-secondary !py-1.5 !px-3 text-xs">
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </Card>
     </div>
   );

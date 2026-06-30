@@ -6,6 +6,7 @@ import Header from "../../layouts/Header.jsx";
 import { MetricCard } from "../../components/MetricCard.jsx";
 import { Card, Spinner, EmptyState, ErrorNote } from "../../components/UI.jsx";
 import { ClipboardList, CalendarClock, Users2, Stethoscope, Plus, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { isOpen } from "../../constants/caseStatus.js";
 
 const RISK_STYLE = {
   high: "bg-clay-100 text-clay-700",
@@ -68,13 +69,13 @@ export default function Home() {
   const today = new Date().toDateString();
   const assessmentsToday = (cases || []).filter((c) => new Date(c.assessed_at).toDateString() === today).length;
   const pendingFollowups = (cases || []).filter((c) => {
-    if (!c.follow_up_date || c.case_status === "discharged") return false;
+    if (!c.follow_up_date || !isOpen(c.case_status)) return false;
     return new Date(c.follow_up_date) <= new Date();
   }).length;
-  const activeCases = (cases || []).filter((c) => c.case_status !== "discharged").length;
+  const activeCases = (cases || []).filter((c) => isOpen(c.case_status)).length;
 
   // Actionable follow-up worklist: latest assessment per case, due within 7 days
-  // or overdue, not discharged — sorted most-overdue first. (cases come ordered
+  // or overdue, still an open case — sorted most-overdue first. (cases come ordered
   // by assessed_at DESC, so the first row seen per case_id is the latest.)
   const followups = (() => {
     if (!cases) return [];
@@ -83,7 +84,7 @@ export default function Home() {
       .filter((c) => {
         if (seen.has(c.case_id)) return false;
         seen.add(c.case_id);
-        if (!c.follow_up_date || c.case_status === "discharged") return false;
+        if (!c.follow_up_date || !isOpen(c.case_status)) return false;
         return daysFromToday(c.follow_up_date) <= 7;
       })
       .sort((a, b) => new Date(a.follow_up_date) - new Date(b.follow_up_date));
