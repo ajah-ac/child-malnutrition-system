@@ -21,6 +21,11 @@ function followUpDate(classification) {
   return d.toISOString().slice(0, 10); // YYYY-MM-DD
 }
 
+// Case lifecycle. Open states keep a case active; exit outcomes close it.
+const OPEN_STATUSES = ["new", "in_treatment"];
+const EXIT_OUTCOMES = ["recovered", "referred", "defaulted", "non_recovered", "died"];
+const MALNOURISHED = ["SAM", "MAM", "Mild"];
+
 export async function createAssessment(req, res) {
   const { case_id, first_name, last_name, age_months, sex,
     weight, height, muac, oedema } = req.body;
@@ -56,13 +61,28 @@ export async function createAssessment(req, res) {
     if (!aiResp.ok) throw new Error(`FastAPI error: ${aiResp.status}`);
     const ai = await aiResp.json();
 
+    // 2b. Determine where this sits in the case lifecycle. A first assessment (or
+    // one after a previously-closed episode) opens a new case; otherwise it is a
+    // follow-up within an open episode. If a follow-up now classifies Normal after
+    // earlier malnutrition, flag a recovery for the worker to confirm.
+    const [prior] = await conn.query(
+      "SELECT classification, case_status FROM assessments WHERE case_id = ? ORDER BY assessed_at DESC, id DESC",
+      [case_id]
+    );
+    const priorCount = prior.length;
+    const latestClosed = priorCount > 0 && EXIT_OUTCOMES.includes(prior[0].case_status);
+    const everMalnourished = prior.some((p) => MALNOURISHED.includes(p.classification));
+    const caseStatus = (priorCount === 0 || latestClosed) ? "new" : "in_treatment";
+    const recoverySuggested =
+      priorCount > 0 && !latestClosed && everMalnourished && ai.classification === "Normal";
+
     // 3. Save the assessment
     const fu = followUpDate(ai.classification);
     const [assessResult] = await conn.query(
       `INSERT INTO assessments
-        (case_id, weight, height, muac, oedema, whz, haz, waz, classification, assessed_by, follow_up_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [case_id, weight, height, muac ?? null, !!oedema, ai.whz, ai.haz, ai.waz, ai.classification, assessed_by, fu]
+        (case_id, weight, height, muac, oedema, whz, haz, waz, classification, assessed_by, follow_up_date, case_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [case_id, weight, height, muac ?? null, !!oedema, ai.whz, ai.haz, ai.waz, ai.classification, assessed_by, fu, caseStatus]
     );
     const assessmentId = assessResult.insertId;
 
@@ -92,6 +112,8 @@ export async function createAssessment(req, res) {
       classification: ai.classification,
       whz: ai.whz, haz: ai.haz, waz: ai.waz,
       follow_up_date: fu,
+      case_status: caseStatus,
+      recovery_suggested: recoverySuggested,
       recommendation: r,
     });
   } catch (err) {
@@ -117,10 +139,58 @@ export async function getAssessment(req, res) {
       [id]
     );
     if (!rows.length) return res.status(404).json({ error: "Not found" });
-    res.json(rows[0]);
+    const row = rows[0];
+
+    // Suggest recovery when this (open) assessment is Normal and the case had
+    // earlier malnutrition — so the case detail can offer one-click confirmation.
+    const [hist] = await pool.query(
+      "SELECT id, classification FROM assessments WHERE case_id = ? ORDER BY assessed_at, id",
+      [row.case_id]
+    );
+    const idx = hist.findIndex((h) => h.id === row.id);
+    const earlier = idx >= 0 ? hist.slice(0, idx) : hist;
+    const everMalnourished = earlier.some((h) => MALNOURISHED.includes(h.classification));
+    row.recovery_suggested =
+      OPEN_STATUSES.includes(row.case_status) && row.classification === "Normal" && everMalnourished;
+
+    res.json(row);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to fetch assessment" });
+  }
+}
+
+// Record a case outcome on an assessment (closes the case, or reopens it with
+// 'in_treatment'). Health worker only, scoped to their facility.
+export async function setOutcome(req, res) {
+  const { id } = req.params;
+  const { outcome } = req.body;
+  const allowed = [...EXIT_OUTCOMES, "in_treatment"];
+  if (!allowed.includes(outcome)) {
+    return res.status(400).json({ error: "Invalid outcome" });
+  }
+  try {
+    // Resolve the case from this assessment, scoped to the worker's facility.
+    const [rows] = await pool.query(
+      `SELECT a.case_id FROM assessments a
+       JOIN children c ON c.case_id = a.case_id
+       WHERE a.id = ? AND c.facility_id = ?`,
+      [id, req.user.facility_id]
+    );
+    if (!rows.length) return res.status(404).json({ error: "Case not found" });
+    const caseId = rows[0].case_id;
+
+    // The current lifecycle state lives on the latest assessment, so close the
+    // case there regardless of which assessment the request referenced.
+    await pool.query(
+      `UPDATE assessments SET case_status = ?
+       WHERE case_id = ? ORDER BY assessed_at DESC, id DESC LIMIT 1`,
+      [outcome, caseId]
+    );
+    res.json({ case_id: caseId, case_status: outcome });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to update case outcome" });
   }
 }
 

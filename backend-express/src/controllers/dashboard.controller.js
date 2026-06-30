@@ -116,7 +116,7 @@ export async function followups(req, res) {
        JOIN children c ON c.case_id = a.case_id
        JOIN facilities fac ON fac.id = c.facility_id
        WHERE ${f.clause} AND a.follow_up_date IS NOT NULL
-         AND a.case_status <> 'discharged'
+         AND a.case_status IN ('new','in_treatment')
          AND a.follow_up_date <= (CURDATE() + INTERVAL 7 DAY)
          AND a.id = (SELECT a2.id FROM assessments a2
                      WHERE a2.case_id = a.case_id
