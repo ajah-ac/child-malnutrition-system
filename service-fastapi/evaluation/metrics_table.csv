@@ -1,0 +1,9 @@
+class,precision,recall,f1,support
+SAM,1.0,1.0,1.0,15
+MAM,1.0,1.0,1.0,15
+Mild,1.0,0.92,0.9583,25
+Normal,0.9677,1.0,0.9836,30
+Overweight,0.9375,1.0,0.9677,15
+macro_avg,0.981,0.984,0.9819,100
+weighted_avg,0.9809,0.98,0.9798,100
+accuracy,,,0.98,100

@@ -1,0 +1,3 @@
+case_id,source,note,age_months,sex,weight,height,muac,oedema,sys_whz,sys_haz,sys_waz,who_whz,who_haz,who_waz,dhs_whz,dhs_haz,dhs_waz,who_label,system_label,boundary,attribution
+RDHS-1735,real,,0.0,female,3.8,47.8,,False,2.58,-0.72,1.18,2.7,-2.87,-0.54,2.7,-2.87,-0.54,Mild,Overweight,,z-score computation
+RDHS-3690,real,,19.0,male,9.7,78.1,,False,-0.47,-1.87,-1.24,-0.49,-2.16,-1.39,-0.49,-2.16,-1.39,Mild,Normal,,z-score computation
