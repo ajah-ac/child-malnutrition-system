@@ -69,7 +69,9 @@ CREATE TABLE assessments (
   assessed_by INT NOT NULL,
   assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   follow_up_date DATE NULL,
-  case_status ENUM('new','in_treatment','discharged') NOT NULL DEFAULT 'new',
+  -- Open states: new, in_treatment. Exit outcomes (IMAM): recovered, referred,
+  -- defaulted, non_recovered, died. See db/migration_case_outcomes.sql.
+  case_status ENUM('new','in_treatment','recovered','referred','defaulted','non_recovered','died') NOT NULL DEFAULT 'new',
   FOREIGN KEY (case_id) REFERENCES children(case_id),
   FOREIGN KEY (assessed_by) REFERENCES users(id)
 );
