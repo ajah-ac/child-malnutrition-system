@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Optional
 from classify import classify
-from recommend import get_recommendation
+from recommend import get_recommendation, fallback_recommendation
 from predict import predict_risk
 
 app = FastAPI(title="NutriCare ML/Classification Service")
@@ -27,6 +27,9 @@ class AssessmentInput(BaseModel):
     sex: str = Field(..., pattern="^(male|female)$")
     muac: Optional[int] = Field(None, ge=60, le=250)
     oedema: bool = False
+    # USSD sets this to skip the LLM: a USSD session can't wait on Claude's
+    # latency and can't fit its output, so it always uses the fast template.
+    prefer_fallback: bool = False
 
 @app.get("/health")
 def health():
@@ -42,8 +45,10 @@ def do_recommend(data: AssessmentInput):
     result = classify(data.weight, data.height, data.age_months, data.sex, data.muac, data.oedema)
     # Step 2: build the case object for the recommender
     case = {**data.model_dump(), **result}
-    # Step 3: get recommendation (Claude, or fallback)
-    rec = get_recommendation(case)
+    # Step 3: get recommendation. USSD forces the deterministic template;
+    # the web path tries Claude first and falls back on any failure.
+    rec = fallback_recommendation(result["classification"]) if data.prefer_fallback \
+        else get_recommendation(case)
     # Step 4: return everything together
     return {**result, "recommendation": rec}
 

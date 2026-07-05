@@ -8,7 +8,7 @@ export default function Signup() {
   const navigate = useNavigate();
   const [facilities, setFacilities] = useState([]);
   const [form, setForm] = useState({
-    name: "", email: "", password: "", role: "health_worker", facility_id: "",
+    name: "", email: "", phone: "", password: "", role: "health_worker", facility_id: "",
   });
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
@@ -33,6 +33,7 @@ export default function Signup() {
       await api.post("/auth/register", {
         name: form.name,
         email: form.email,
+        phone: form.phone,
         password: form.password,
         role: form.role,
         facility_id: Number(form.facility_id),
@@ -72,6 +73,11 @@ export default function Signup() {
               <input className="field" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="you@facility.rw" />
             </div>
             <div>
+              <label className="text-sm text-teal-700/80 block mb-1">Phone number</label>
+              <input className="field" type="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0788123456" />
+              <p className="text-xs text-teal-700/50 mt-1">Used for USSD field intake from your phone.</p>
+            </div>
+            <div>
               <label className="text-sm text-teal-700/80 block mb-1">Password</label>
               <input className="field" type="password" value={form.password} onChange={(e) => set("password", e.target.value)} placeholder="Choose a password" />
             </div>
@@ -92,7 +98,7 @@ export default function Signup() {
               </select>
             </div>
             <ErrorNote message={error} />
-            <button className="btn-primary w-full mt-2" onClick={submit} disabled={busy || !form.facility_id}>
+            <button className="btn-primary w-full mt-2" onClick={submit} disabled={busy || !form.facility_id || !form.phone}>
               {busy ? "Submitting…" : "Register"}
             </button>
             <p className="text-center text-sm text-teal-700/60">

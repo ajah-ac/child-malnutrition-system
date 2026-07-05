@@ -4,16 +4,32 @@ import dotenv from "dotenv";
 import pool from "../config/db.js";
 dotenv.config();
 
-// Self-registration: triage_clerk or health_worker only, starts as 'pending'
+// Normalise a Rwandan phone number to E.164 (+250XXXXXXXXX) so it matches the
+// MSISDN the USSD gateway sends. Accepts +250788…, 250788…, 0788…, or 788…
+// Returns null if it can't be made into a valid number.
+function normalizePhone(raw) {
+  const digits = String(raw).replace(/\D/g, "");
+  if (/^250\d{9}$/.test(digits)) return "+" + digits;
+  if (/^0\d{9}$/.test(digits)) return "+250" + digits.slice(1);
+  if (/^\d{9}$/.test(digits)) return "+250" + digits;
+  return null;
+}
+
 // Self-registration: triage_clerk or health_worker only, starts as 'pending'
 export async function register(req, res) {
-  const { name, email, password, role, facility_id } = req.body;
+  const { name, email, password, role, facility_id, phone } = req.body;
 
   if (!["triage_clerk", "health_worker"].includes(role)) {
     return res.status(400).json({ error: "Self-registration allowed for clerk or health worker only" });
   }
-  if (!name || !email || !password || !facility_id) {
+  if (!name || !email || !password || !facility_id || !phone) {
     return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  // Phone is how the USSD gateway identifies the user in the field.
+  const normalizedPhone = normalizePhone(phone);
+  if (!normalizedPhone) {
+    return res.status(400).json({ error: "Enter a valid phone number, e.g. 0788123456" });
   }
 
   try {
@@ -24,14 +40,15 @@ export async function register(req, res) {
 
     const hash = await bcrypt.hash(password, 10);
     await pool.query(
-      `INSERT INTO users (name, email, password_hash, role, district_id, facility_id, status)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
-      [name, email, hash, role, derivedDistrict, facility_id]
+      `INSERT INTO users (name, email, phone, password_hash, role, district_id, facility_id, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`,
+      [name, email, normalizedPhone, hash, role, derivedDistrict, facility_id]
     );
     res.status(201).json({ message: "Registration submitted. Awaiting supervisor approval." });
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({ error: "Email already registered" });
+      const field = /phone/i.test(err.message) ? "Phone number" : "Email";
+      return res.status(409).json({ error: `${field} already registered` });
     }
     console.error(err);
     res.status(500).json({ error: "Registration failed" });
