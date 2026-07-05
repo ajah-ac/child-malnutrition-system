@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Node
+node_modules/
+
+# Editor / tooling
+.vscode/
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
