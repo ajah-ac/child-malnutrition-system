@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../../api/client.js";
 import { useAuth } from "../../auth/AuthContext.jsx";
-import { Card, Spinner, ErrorNote, ClassBadge } from "../../components/UI.jsx";
+import { Card, Spinner, ErrorNote } from "../../components/UI.jsx";
 import { ZScoreCard } from "../../components/ZScoreCard.jsx";
+import { formatDate } from "../../utils/date.js";
 import { EXIT_OUTCOMES, isClosed, isOpen, statusLabel, statusBadgeClass } from "../../constants/caseStatus.js";
-import { ArrowLeft, Sparkles, ShieldCheck, Syringe, ListChecks, CalendarCheck2, HeartPulse, RotateCcw } from "lucide-react";
+import { ArrowLeft, Sparkles, ShieldCheck, Syringe, ListChecks, CalendarCheck2, HeartPulse, RotateCcw, History } from "lucide-react";
 
 const PATHWAY_STEPS = [
   { key: "immediate_action", title: "Immediate action", icon: ShieldCheck },
@@ -120,10 +121,19 @@ export default function CaseDetail() {
         </div>
       )}
 
+      <div className="mb-4">
+        <button
+          onClick={() => navigate(`/children/${encodeURIComponent(c.case_id)}/history`)}
+          className="btn-secondary flex items-center gap-2"
+        >
+          <History size={16} /> View child history
+        </button>
+      </div>
+
       <Card>
         <div className="grid grid-cols-3 gap-3 text-sm">
           <div><p className="text-xs text-teal-700/60">Assessed</p><p className="text-teal-800">{new Date(c.assessed_at).toLocaleDateString()}</p></div>
-          <div><p className="text-xs text-teal-700/60">Follow-up</p><p className="text-teal-800">{c.follow_up_date || "—"}</p></div>
+          <div><p className="text-xs text-teal-700/60">Follow-up</p><p className="text-teal-800">{formatDate(c.follow_up_date)}</p></div>
           <div>
             <p className="text-xs text-teal-700/60">Status</p>
             <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-md text-xs font-medium ${statusBadgeClass(c.case_status)}`}>
@@ -185,3 +195,4 @@ function BackBtn({ nav }) {
     </button>
   );
 }
+

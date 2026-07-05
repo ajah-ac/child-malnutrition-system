@@ -159,6 +159,98 @@ export function exportDashboardReport(data, format) {
   }
 }
 
+// ── Health worker — single child's case history ───────────────────────────────
+
+/**
+ * @param {{ case_id, first_name, last_name, age_months, sex, history: Array }} child
+ * @param {"csv"|"excel"|"pdf"} format
+ */
+export function exportCaseHistory(child, format) {
+  const name = [child.first_name, child.last_name].filter(Boolean).join(" ") || "—";
+  const filename = `nutricare-case-${String(child.case_id).replace(/\s+/g, "-")}-${today()}`;
+  const reportTitle = `NutriCare — Case Record ${child.case_id}`;
+
+  const infoRows = [
+    ["Case ID", child.case_id],
+    ["Name", name],
+    ["Age (months)", child.age_months],
+    ["Sex", child.sex === "male" ? "Male" : "Female"],
+    ["Records", (child.history || []).length],
+    ["Generated", today()],
+  ];
+
+  const headers = ["Date", "Classification", "WHZ", "HAZ", "WAZ", "Weight (kg)", "Height (cm)", "MUAC (mm)", "Oedema", "Follow-up", "Status"];
+  const rows = (child.history || []).map((h) => [
+    h.assessed_at ? new Date(h.assessed_at).toISOString().slice(0, 10) : "—",
+    h.classification ?? "—",
+    h.whz ?? "—",
+    h.haz ?? "—",
+    h.waz ?? "—",
+    h.weight ?? "—",
+    h.height ?? "—",
+    h.muac ?? "—",
+    h.oedema ? "Yes" : "No",
+    h.follow_up_date ?? "—",
+    h.case_status ?? "—",
+  ]);
+
+  if (format === "csv") {
+    const all = [[reportTitle], [], ...infoRows, [], headers, ...rows];
+    const csv = all.map((r) => r.map((c) => `"${c ?? ""}"`).join(",")).join("\n");
+    downloadBlob(new Blob([csv], { type: "text/csv" }), `${filename}.csv`);
+    return;
+  }
+
+  if (format === "excel") {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      [reportTitle],
+      [],
+      ...infoRows,
+      [],
+      headers,
+      ...rows,
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, "Case Record");
+    XLSX.writeFile(wb, `${filename}.xlsx`);
+    return;
+  }
+
+  if (format === "pdf") {
+    const doc = new jsPDF({ orientation: "landscape" });
+    const pageW = doc.internal.pageSize.getWidth();
+
+    doc.setFontSize(16);
+    doc.setTextColor(31, 78, 74);
+    doc.text(reportTitle, pageW / 2, 18, { align: "center" });
+
+    doc.setFontSize(9);
+    doc.setTextColor(120, 120, 120);
+    doc.text(
+      `${name}  ·  ${child.age_months} mo  ·  ${child.sex === "male" ? "Male" : "Female"}  ·  Generated: ${today()}`,
+      pageW / 2, 25, { align: "center" }
+    );
+
+    autoTable(doc, {
+      startY: 32,
+      head: [["Assessment history"]],
+      body: [],
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [31, 78, 74] },
+    });
+
+    autoTable(doc, {
+      startY: doc.lastAutoTable.finalY + 2,
+      head: [headers],
+      body: rows,
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [31, 78, 74] },
+    });
+
+    doc.save(`${filename}.pdf`);
+  }
+}
+
 // ── Health worker — My Cases report ───────────────────────────────────────────
 
 /**

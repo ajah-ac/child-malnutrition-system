@@ -160,6 +160,47 @@ export async function getAssessment(req, res) {
   }
 }
 
+// Full assessment history for one child (case_id), most recent first.
+// This is the care interface, so child names are included (as in listMyCases).
+// Health workers are scoped to their own facility; supervisors may view any case.
+export async function listCaseHistory(req, res) {
+  const { caseId } = req.params;
+  try {
+    const [childRows] = await pool.query(
+      `SELECT case_id, first_name, last_name, age_months, sex, facility_id
+       FROM children WHERE case_id = ?`,
+      [caseId]
+    );
+    if (!childRows.length) return res.status(404).json({ error: "Case not found" });
+    const child = childRows[0];
+
+    if (req.user.role === "health_worker" && child.facility_id !== req.user.facility_id) {
+      return res.status(404).json({ error: "Case not found" });
+    }
+
+    const [history] = await pool.query(
+      `SELECT a.id, a.assessed_at, a.weight, a.height, a.muac, a.oedema,
+              a.whz, a.haz, a.waz, a.classification, a.follow_up_date, a.case_status
+       FROM assessments a
+       WHERE a.case_id = ?
+       ORDER BY a.assessed_at DESC, a.id DESC`,
+      [caseId]
+    );
+
+    res.json({
+      case_id: child.case_id,
+      first_name: child.first_name,
+      last_name: child.last_name,
+      age_months: child.age_months,
+      sex: child.sex,
+      history,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to load case history" });
+  }
+}
+
 // Record a case outcome on an assessment (closes the case, or reopens it with
 // 'in_treatment'). Health worker only, scoped to their facility.
 export async function setOutcome(req, res) {
