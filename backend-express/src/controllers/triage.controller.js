@@ -19,6 +19,7 @@ export async function intake(req, res) {
     case_id, first_name, last_name, age_months, sex,
     birth_order, birth_interval, mother_educ, wealth,
     urban, diarrhea, fever, region,
+    birth_weight, size_at_birth,
   } = req.body;
   const facility_id = req.user.facility_id;
 
@@ -55,6 +56,9 @@ export async function intake(req, res) {
         diarrhea: Number(diarrhea ?? 0),
         fever: Number(fever ?? 0),
         region: Number(region ?? 1),
+        // unknown at intake -> null; the model median-fills these
+        birth_weight: birth_weight != null && birth_weight !== "" ? Number(birth_weight) : null,
+        size_at_birth: size_at_birth != null && size_at_birth !== "" ? Number(size_at_birth) : null,
       }),
     });
     if (!aiResp.ok) throw new Error(`FastAPI /predict error: ${aiResp.status}`);

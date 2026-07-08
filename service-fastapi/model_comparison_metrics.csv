@@ -1,0 +1,7 @@
+model,accuracy,sensitivity,specificity,precision,f1,auc,false_positives,false_negatives
+Logistic Regression*,0.651,0.799,0.577,0.486,0.604,0.721,215,51
+Decision Tree,0.573,0.819,0.451,0.427,0.561,0.688,279,46
+Random Forest,0.629,0.819,0.533,0.467,0.595,0.728,237,46
+Gradient Boosting,0.635,0.713,0.596,0.469,0.566,0.722,205,73
+Naive Bayes,0.673,0.634,0.693,0.508,0.564,0.699,156,93
+SVM (RBF),0.701,0.469,0.817,0.561,0.511,0.726,93,135

@@ -14,8 +14,12 @@ def _load():
 def predict_risk(features: dict):
     bundle = _load()
     model, feat_names, thresh = bundle["model"], bundle["features"], bundle["threshold"]
+    # birth_weight / size_at_birth may be unknown at intake: fall back to the
+    # training median stored in the bundle. Other features are required.
+    fill = bundle.get("fill", {})
+    vals = [features[f] if features.get(f) is not None else fill[f] for f in feat_names]
     # order features exactly as trained
-    row = pd.DataFrame([[features[f] for f in feat_names]], columns=feat_names)
+    row = pd.DataFrame([vals], columns=feat_names)
     prob = float(model.predict_proba(row)[0][1])
     if prob >= thresh:
         level = "high"

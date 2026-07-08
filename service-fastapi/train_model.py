@@ -5,7 +5,12 @@ Produces model/stunting_model.joblib used by predict.py.
 Variable mapping (RDHS DHS-8, verified against published 33% stunting):
   hw70 = Height/Age z-score (HAZ)  -> stunting label (HAZ < -2)
   hw13 = measurement result (0 = validly measured)
+  m19  = birth weight in grams (health-card / recall)
+  m18  = size at birth, 1 very large .. 5 very small (caregiver recall)
 Leakage rule: NO weight, height, MUAC, or any z-score is used as a feature.
+birth_weight/size_at_birth are pre-current-measurement facts, so they are safe;
+they may be unknown at intake, so their training medians are stored in the
+bundle and used as fill values at prediction time.
 """
 import sys, pandas as pd, numpy as np, joblib
 from sklearn.model_selection import train_test_split
@@ -16,7 +21,10 @@ from sklearn.metrics import roc_auc_score, recall_score, precision_score, f1_sco
 
 DTA = sys.argv[1] if len(sys.argv) > 1 else "RWKR81FL.DTA"
 FEATURES = ["age_months","sex","birth_order","birth_interval",
-            "mother_educ","wealth","urban","diarrhea","fever","region"]
+            "mother_educ","wealth","urban","diarrhea","fever","region",
+            "birth_weight","size_at_birth"]
+# features that may be unknown at intake -> median-filled (train and predict)
+OPTIONAL = ["birth_weight","size_at_birth"]
 
 def build(df):
     d = df[df["hw13"]==0].copy()
@@ -36,6 +44,10 @@ def build(df):
         "region": d["v024"],
     })
     m = f.notna().all(axis=1)
+    bw = d["m19"].where(d["m19"]<9000)   # 9996/9998 = not weighed / don't know
+    sz = d["m18"].where(d["m18"]<8)      # 8/9 = don't know / missing
+    f["birth_weight"] = bw.fillna(bw.median())
+    f["size_at_birth"] = sz.fillna(sz.median())
     return f[m], d["stunted"].values[m.values]
 
 def main():
@@ -47,12 +59,15 @@ def main():
                       ("clf",LogisticRegression(max_iter=1000,class_weight="balanced"))])
     model.fit(Xtr,ytr)
     p = model.predict_proba(Xte)[:,1]
-    THRESH = 0.35  # tuned for screening sensitivity
+    # 0.45 balances FP load on the queue against sensitivity (0.35 flagged 73%
+    # of all children as high-risk; see model_comparison.png / thesis eval).
+    THRESH = 0.45
     pred = (p>=THRESH).astype(int)
     print(f"AUC={roc_auc_score(yte,p):.3f}  Sensitivity={recall_score(yte,pred):.2f}  "
           f"Precision={precision_score(yte,pred):.2f}  F1={f1_score(yte,pred):.2f}  (thresh={THRESH})")
-    joblib.dump({"model":model,"features":FEATURES,"threshold":THRESH,
-                 "version":"rdhs2020-lr-v1"}, "model/stunting_model.joblib")
+    fill = {c: float(X[c].median()) for c in OPTIONAL}
+    joblib.dump({"model":model,"features":FEATURES,"threshold":THRESH,"fill":fill,
+                 "version":"rdhs2020-lr-v2"}, "model/stunting_model.joblib")
     print("Saved model/stunting_model.joblib")
 
 if __name__ == "__main__":

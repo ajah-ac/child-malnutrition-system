@@ -9,6 +9,7 @@ const BLANK = {
   case_id: "", first_name: "", last_name: "", age_months: "", sex: "male",
   birth_order: "1", birth_interval: "24", mother_educ: "0",
   wealth: "3", urban: "0", diarrhea: "0", fever: "0", region: "1",
+  birth_weight: "", size_at_birth: "",
 };
 
 // region codes from RDHS v024 (1..5). Labels approximate; adjust to your mapping.
@@ -19,6 +20,11 @@ const REGIONS = [
   ["4", "Northern Province"], ["5", "Eastern Province"],
 ];
 const EDUC = [["0", "None"], ["1", "Primary"], ["2", "Secondary"], ["3", "Higher"]];
+// DHS m18 coding: 1 = very large .. 5 = very small
+const BIRTH_SIZE = [
+  ["", "Unknown"], ["1", "Very large"], ["2", "Larger than average"],
+  ["3", "Average"], ["4", "Smaller than average"], ["5", "Very small"],
+];
 
 export default function Intake() {
   const { user } = useAuth();
@@ -45,6 +51,8 @@ export default function Intake() {
         diarrhea: Number(form.diarrhea),
         fever: Number(form.fever),
         region: Number(form.region),
+        birth_weight: form.birth_weight ? Number(form.birth_weight) : null,
+        size_at_birth: form.size_at_birth ? Number(form.size_at_birth) : null,
       };
       const { data } = await api.post("/triage/intake", payload);
       setResult(data);
@@ -135,6 +143,16 @@ export default function Intake() {
             <label className="text-sm text-teal-700/80 block mb-1">Recent fever</label>
             <select className="field" value={form.fever} onChange={(e) => set("fever", e.target.value)}>
               <option value="0">No</option><option value="1">Yes</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Birth weight (grams) <span className="text-teal-700/40">from health card, if known</span></label>
+            <input className="field" type="number" min="500" max="6000" value={form.birth_weight} onChange={(e) => set("birth_weight", e.target.value)} placeholder="e.g. 3200" />
+          </div>
+          <div>
+            <label className="text-sm text-teal-700/80 block mb-1">Size at birth <span className="text-teal-700/40">caregiver recall</span></label>
+            <select className="field" value={form.size_at_birth} onChange={(e) => set("size_at_birth", e.target.value)}>
+              {BIRTH_SIZE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </div>
         </div>

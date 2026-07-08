@@ -142,6 +142,8 @@ const inRange = (s, lo, hi) => {
   return !Number.isNaN(v) && v > lo && v < hi;
 };
 const validMuac = (s) => s === "0" || (/^\d{2,3}$/.test(s) && Number(s) >= 60 && Number(s) <= 250);
+const validBirthWeight = (s) =>
+  s === "0" || (/^\d{3,4}$/.test(s) && Number(s) >= 500 && Number(s) <= 6000);
 
 export async function ussd(req, res) {
   const { phoneNumber, text = "" } = req.body;
@@ -201,6 +203,12 @@ function registerFlow(res, user, a) {
       return con(res, "Region:\n1. Kigali\n2. South\n3. West\n4. North\n5. East");
     case 7:
       if (!["1", "2", "3", "4", "5"].includes(a[6])) return end(res, "Invalid choice.");
+      return con(res, "Birth weight in grams (e.g. 3200), or 0 if unknown:");
+    case 8:
+      if (!validBirthWeight(a[7])) return end(res, "Invalid birth weight. Enter 500-6000 grams, or 0.");
+      return con(res, "Size at birth:\n1. Very large\n2. Larger than average\n3. Average\n4. Smaller than average\n5. Very small\n6. Unknown");
+    case 9:
+      if (!["1", "2", "3", "4", "5", "6"].includes(a[8])) return end(res, "Invalid choice.");
       return doRegister(res, user, a);
     default:
       return end(res, "Session error. Please dial again.");
@@ -220,6 +228,9 @@ async function doRegister(res, user, a) {
     diarrhea: a[2] === "1" ? 1 : 0,
     fever: a[3] === "1" ? 1 : 0,
     region: Number(a[6]),
+    // unknown -> null; the model median-fills these
+    birth_weight: a[7] === "0" ? null : Number(a[7]),
+    size_at_birth: a[8] === "6" ? null : Number(a[8]),
   };
 
   const conn = await pool.getConnection();

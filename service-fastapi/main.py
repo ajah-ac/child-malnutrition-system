@@ -63,6 +63,9 @@ class RiskInput(BaseModel):
     diarrhea: int = Field(..., ge=0, le=1)
     fever: int = Field(..., ge=0, le=1)
     region: int = Field(..., ge=1, le=5)
+    # optional: median-filled by the model when unknown at intake
+    birth_weight: Optional[float] = Field(None, ge=500, le=6000, description="birth weight in grams")
+    size_at_birth: Optional[int] = Field(None, ge=1, le=5, description="1 very large .. 5 very small")
 
 @app.post("/predict")
 def do_predict(data: RiskInput):
