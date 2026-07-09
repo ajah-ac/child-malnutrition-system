@@ -25,12 +25,20 @@ function today() {
  * @param {{ stats, trends, followups }} data  already-fetched dashboard data
  * @param {"csv"|"excel"|"pdf"} format
  */
+// Mirrors MIN_WINDOW_N in dashboard.controller.js: below this many assessments a
+// proportion is noise (1 SAM case reads as "100%"), so the report withholds it.
+const MIN_RATE_N = 30;
+
 export function exportDashboardReport(data, format) {
   const { stats, trends, followups, supervisorName } = data;
   const district = stats.district_name || "District";
   const slug = district.toLowerCase().replace(/\s+/g, "-");
   const filename = `nutricare-${slug}-${today()}`;
   const reportTitle = `NutriCare — ${district} District Report`;
+
+  const gamCell = stats.total >= MIN_RATE_N
+    ? `${(stats.gamProportion * 100).toFixed(1)}%`
+    : `n/a (needs ${MIN_RATE_N}+ assessments, have ${stats.total})`;
 
   const summaryRows = [
     ["Metric", "Value"],
@@ -39,7 +47,7 @@ export function exportDashboardReport(data, format) {
     ["Generated", today()],
     ["Total assessments", stats.total],
     ["Acute cases (SAM + MAM)", stats.acute],
-    ["GAM proportion", `${(stats.gamProportion * 100).toFixed(1)}%`],
+    ["GAM among assessed children", gamCell],
     ...(stats.counts
       ? Object.entries(stats.counts).map(([k, v]) => [`Classification – ${k}`, v])
       : []),

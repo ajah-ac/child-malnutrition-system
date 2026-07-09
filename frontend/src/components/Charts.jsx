@@ -54,10 +54,15 @@ export function ClassificationLegend({ counts }) {
   );
 }
 
-// Radial gauge: GAM proportion vs a reference line
-export function GamGauge({ proportion, label }) {
+// Radial gauge: GAM proportion vs a reference line.
+// `insufficient` blanks the reading: a proportion from a handful of assessments
+// (1 SAM case = "100%") would otherwise look like a catastrophic rate.
+export function GamGauge({ proportion, label, insufficient = false, minN }) {
   const pct = Math.round(proportion * 100);
-  const data = [{ value: pct, fill: pct >= 15 ? "#a8543a" : pct >= 10 ? "#d97706" : "#1f4e4a" }];
+  const data = [{
+    value: insufficient ? 0 : pct,
+    fill: pct >= 15 ? "#a8543a" : pct >= 10 ? "#d97706" : "#1f4e4a",
+  }];
   return (
     <div className="relative flex flex-col items-center">
       <ResponsiveContainer width="100%" height={150}>
@@ -66,8 +71,17 @@ export function GamGauge({ proportion, label }) {
         </RadialBarChart>
       </ResponsiveContainer>
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none" style={{ top: -8 }}>
-        <span className="font-display text-3xl text-teal-800">{pct}%</span>
-        <span className="text-xs text-teal-700/60">{label}</span>
+        {insufficient ? (
+          <>
+            <span className="font-display text-3xl text-teal-700/30">—</span>
+            <span className="text-xs text-teal-700/50 text-center px-2">needs {minN}+ assessments</span>
+          </>
+        ) : (
+          <>
+            <span className="font-display text-3xl text-teal-800">{pct}%</span>
+            <span className="text-xs text-teal-700/60">{label}</span>
+          </>
+        )}
       </div>
     </div>
   );

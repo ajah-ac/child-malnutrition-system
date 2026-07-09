@@ -4,6 +4,15 @@ import pool from "../config/db.js";
 const GAM_EMERGENCY = 0.15;   // 15% combined SAM+MAM = critical (illustrative)
 const GAM_ALERT = 0.10;       // 10% = alert
 
+// Minimum assessments in a window before its GAM proportion means anything.
+// Without this, a single SAM assessment reads as "100% GAM — emergency": the WHO
+// thresholds above are defined for population surveys of hundreds of children.
+// A confidence interval is NOT a substitute here — the Wilson 95% lower bound for
+// 1/1 is ~0.21, still above GAM_EMERGENCY, so it would fire on one case too.
+// Note this is a facility-attendance rate, not population prevalence: children who
+// present at a clinic are sicker than average, so it is biased upward regardless.
+const MIN_WINDOW_N = 30;
+
 // Supervisor scope: their district's facilities. For simplicity we scope by
 // the supervisor's district_id via the facilities table.
 async function districtCaseFilter(user) {
@@ -85,16 +94,25 @@ export async function earlyWarning(req, res) {
     );
     const curProp = cur.total ? cur.acute / cur.total : 0;
     const prevProp = prev.total ? prev.acute / prev.total : 0;
+
+    // Too few assessments to read a rate at all — say so rather than alarm on noise.
     let level = "normal";
-    if (curProp >= GAM_EMERGENCY) level = "emergency";
+    if (cur.total < MIN_WINDOW_N) level = "insufficient_data";
+    else if (curProp >= GAM_EMERGENCY) level = "emergency";
     else if (curProp >= GAM_ALERT) level = "alert";
-    // rising signal: up by more than 50% relative and above a small floor
-    const rising = prevProp > 0 && curProp > prevProp * 1.5 && curProp >= 0.05;
+
+    // Rising signal: up by more than 50% relative and above a small floor. Needs a
+    // usable denominator on BOTH windows, or the ratio is comparing noise to noise.
+    const rising =
+      cur.total >= MIN_WINDOW_N && prev.total >= MIN_WINDOW_N &&
+      prevProp > 0 && curProp > prevProp * 1.5 && curProp >= 0.05;
+
     res.json({
       current_proportion: Number(curProp.toFixed(3)),
       prior_proportion: Number(prevProp.toFixed(3)),
       current_n: cur.total, prior_n: prev.total,
       level, rising,
+      min_n: MIN_WINDOW_N,
       thresholds: { alert: GAM_ALERT, emergency: GAM_EMERGENCY },
     });
   } catch (err) {

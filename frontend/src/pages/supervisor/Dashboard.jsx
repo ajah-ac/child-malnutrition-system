@@ -9,7 +9,7 @@ import {
   AlertTriangle, TrendingUp, Download, ClipboardList,
   ShieldAlert, Sparkles, ChevronDown, FileText,
   FileSpreadsheet, File, Clock, CheckCircle2, CalendarClock, Users,
-  ArrowUpRight, ArrowDownRight, Minus,
+  ArrowUpRight, ArrowDownRight, Minus, Info,
 } from "lucide-react";
 import { exportDashboardReport } from "../../utils/reportExport.js";
 
@@ -31,6 +31,23 @@ function WarningBanner({ ew }) {
   const change = ew.prior_proportion > 0
     ? Math.round(((ew.current_proportion - ew.prior_proportion) / ew.prior_proportion) * 100)
     : null;
+
+  // Too few assessments to read a rate. Report the shortfall plainly instead of
+  // turning one SAM case into a 100% "emergency".
+  if (ew.level === "insufficient_data")
+    return (
+      <div className="flex items-start gap-3 bg-sand border border-teal-100 text-teal-700 rounded-xl px-4 py-4 mb-6">
+        <Info size={20} className="mt-0.5 shrink-0 text-teal-600" />
+        <div>
+          <p className="font-semibold text-teal-800">Not enough assessments for a reliable rate</p>
+          <p className="text-sm mt-0.5 leading-relaxed">
+            {ew.current_n} assessment{ew.current_n === 1 ? "" : "s"} in the last 4 weeks; at least {ew.min_n} are
+            needed before an acute-malnutrition rate is meaningful. Individual cases are still tracked —
+            see follow-up oversight below.
+          </p>
+        </div>
+      </div>
+    );
 
   if (ew.level === "emergency")
     return (
@@ -151,14 +168,17 @@ function ClassificationBar({ counts, total }) {
 }
 
 function InsightPanel({ stats, ew, trends, districtName }) {
-  const samPct  = stats.total ? ((stats.counts.SAM / stats.total) * 100).toFixed(1) : "0.0";
-  const mamPct  = stats.total ? ((stats.counts.MAM / stats.total) * 100).toFixed(1) : "0.0";
-  const normPct = stats.total ? (((stats.counts.Normal || 0) / stats.total) * 100).toFixed(1) : "0.0";
+  // Rates need a denominator worth dividing by; counts are honest at any n.
+  const minN = ew?.min_n ?? 30;
+  const rateReliable = stats.total >= minN;
+  const asPct = (n) => (rateReliable ? `${(((n || 0) / stats.total) * 100).toFixed(1)}%` : "—");
 
-  const trendDir = ew
-    ? ew.current_proportion > ew.prior_proportion ? "rising"
+  // A 4-week window below min_n can't support a direction either.
+  const trendKnown = ew && ew.level !== "insufficient_data";
+  const trendDir = !trendKnown
+    ? "unknown"
+    : ew.current_proportion > ew.prior_proportion ? "rising"
     : ew.current_proportion < ew.prior_proportion ? "falling"
-    : "stable"
     : "stable";
 
   const TrendIcon  = trendDir === "rising" ? ArrowUpRight : trendDir === "falling" ? ArrowDownRight : Minus;
@@ -172,9 +192,9 @@ function InsightPanel({ stats, ew, trends, districtName }) {
   const districtLabel = districtName ? `${districtName} District` : null;
 
   const tiles = [
-    { label: "SAM rate",  value: `${samPct}%`,  note: `${stats.counts.SAM} cases`,         labelCls: "text-red-300",     borderCls: "border-red-500/40" },
-    { label: "MAM rate",  value: `${mamPct}%`,  note: `${stats.counts.MAM} cases`,         labelCls: "text-amber-300",   borderCls: "border-amber-500/40" },
-    { label: "Normal",    value: `${normPct}%`, note: `${stats.counts.Normal || 0} cases`, labelCls: "text-emerald-300", borderCls: "border-emerald-500/40" },
+    { label: "SAM rate",  value: asPct(stats.counts.SAM),    note: `${stats.counts.SAM} cases`,         labelCls: "text-red-300",     borderCls: "border-red-500/40" },
+    { label: "MAM rate",  value: asPct(stats.counts.MAM),    note: `${stats.counts.MAM} cases`,         labelCls: "text-amber-300",   borderCls: "border-amber-500/40" },
+    { label: "Normal",    value: asPct(stats.counts.Normal), note: `${stats.counts.Normal || 0} cases`, labelCls: "text-emerald-300", borderCls: "border-emerald-500/40" },
   ];
 
   return (
@@ -208,16 +228,24 @@ function InsightPanel({ stats, ew, trends, districtName }) {
           <>
             <p className="flex items-start gap-1.5">
               <TrendIcon size={16} className={`${trendColor} mt-0.5 shrink-0`} />
-              <span>
-                Acute malnutrition{districtLabel ? <> in <span className="font-semibold text-teal-50">{districtLabel}</span></> : ""} is{" "}
-                <span className="font-semibold text-teal-50">
-                  {trendDir === "rising" ? "trending up" : trendDir === "falling" ? "trending down" : "stable"}
-                </span>{" "}
-                vs the prior 4-week window
-                {ew && ew.prior_n > 0
-                  ? ` (${(ew.prior_proportion * 100).toFixed(0)}% → ${(ew.current_proportion * 100).toFixed(0)}%).`
-                  : "."}
-              </span>
+              {trendKnown ? (
+                <span>
+                  Acute malnutrition{districtLabel ? <> in <span className="font-semibold text-teal-50">{districtLabel}</span></> : ""} is{" "}
+                  <span className="font-semibold text-teal-50">
+                    {trendDir === "rising" ? "trending up" : trendDir === "falling" ? "trending down" : "stable"}
+                  </span>{" "}
+                  vs the prior 4-week window
+                  {ew.prior_n > 0
+                    ? ` (${(ew.prior_proportion * 100).toFixed(0)}% → ${(ew.current_proportion * 100).toFixed(0)}%).`
+                    : "."}
+                </span>
+              ) : (
+                <span>
+                  Only <span className="font-semibold text-teal-50">{ew?.current_n ?? 0}</span> assessment
+                  {(ew?.current_n ?? 0) === 1 ? "" : "s"} in the last 4 weeks — too few to report a rate or a
+                  trend ({minN} needed).
+                </span>
+              )}
             </p>
             {peakWeek && ((peakWeek.sam || 0) + (peakWeek.mam || 0)) > 0 && (
               <p>
@@ -272,6 +300,11 @@ export default function Dashboard() {
   // Prefer stats (freshest), fall back to what was stored at login, then null
   const resolvedDistrict = stats.district_name || user.district_name || null;
 
+  // Below min_n, proportions are noise (1 SAM case = "100%"), so rates are withheld.
+  // Counts and individual cases are always shown.
+  const minN = ew?.min_n ?? 30;
+  const rateReliable = stats.total >= minN;
+
   const districtLabel = resolvedDistrict
     ? `${resolvedDistrict} District · all facilities`
     : "All facilities";
@@ -317,7 +350,7 @@ export default function Dashboard() {
           label="Acute (SAM + MAM)"
           value={stats.acute}
           accent="clay"
-          trend={stats.total ? `${(stats.gamProportion * 100).toFixed(1)}% of total` : undefined}
+          trend={rateReliable ? `${(stats.gamProportion * 100).toFixed(1)}% of total` : undefined}
           trendDirection={stats.gamProportion >= 0.10 ? "down" : "up"}
         />
         <MetricCard
@@ -331,7 +364,7 @@ export default function Dashboard() {
           label="Normal / Recovered"
           value={(stats.counts.Normal || 0) + (stats.counts.Mild || 0)}
           accent="teal"
-          trend={stats.total ? `${(((stats.counts.Normal || 0) + (stats.counts.Mild || 0)) / stats.total * 100).toFixed(1)}% of total` : undefined}
+          trend={rateReliable ? `${(((stats.counts.Normal || 0) + (stats.counts.Mild || 0)) / stats.total * 100).toFixed(1)}% of total` : undefined}
           trendDirection="up"
         />
       </div>
@@ -341,9 +374,17 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-5">
         <Card>
           <p className="text-xs text-teal-700/60 uppercase tracking-wide mb-1">
-            {resolvedDistrict ? `${resolvedDistrict} District` : "Overall"} GAM rate
+            GAM among assessed children
           </p>
-          <GamGauge proportion={stats.gamProportion} label="of assessments" />
+          <GamGauge
+            proportion={stats.gamProportion}
+            label="of assessments"
+            insufficient={!rateReliable}
+            minN={minN}
+          />
+          <p className="text-xs text-teal-700/40 mt-1 leading-snug text-center">
+            Children seen at a facility, not district prevalence.
+          </p>
         </Card>
 
         <Card className="lg:col-span-2">
