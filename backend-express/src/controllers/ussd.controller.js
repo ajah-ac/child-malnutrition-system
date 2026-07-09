@@ -25,7 +25,10 @@ const ALLOWED_ROLES = ["triage_clerk", "health_worker"];
 // (register/screen); health workers do the clinical work (assess, follow up). A
 // clerk's list has no assess/follow entry, so they cannot reach those flows at all.
 const MENU = {
-  triage_clerk: [{ key: "register", label: "Register & screen a child" }],
+  triage_clerk: [
+    { key: "register", label: "Register & screen a child" },
+    { key: "requeue", label: "Returning child" },
+  ],
   health_worker: [
     { key: "assess", label: "Assess a child" },
     { key: "follow", label: "Follow up a child" },
@@ -73,16 +76,21 @@ async function nextCaseId(conn, facility_id) {
 }
 
 // Waiting, not-yet-assessed children at a facility, highest-risk first.
+// "Not yet assessed" is relative to the waiting prediction, not the child's whole
+// history: a returning child (see requeueFlow) has older assessments but is queued
+// again by a fresh prediction, so only assessments AFTER it clear them.
 async function fetchQueue(facility_id) {
   const [rows] = await pool.query(
     `SELECT c.case_id, c.first_name, c.age_months, c.sex
        FROM children c
        JOIN risk_predictions rp ON rp.case_id = c.case_id
-       LEFT JOIN assessments a ON a.case_id = c.case_id
       WHERE c.facility_id = ?
-        AND a.id IS NULL
         AND rp.queue_status = 'waiting'
         AND rp.predicted_at >= (NOW() - INTERVAL ? HOUR)
+        AND NOT EXISTS (
+          SELECT 1 FROM assessments a
+           WHERE a.case_id = c.case_id AND a.assessed_at >= rp.predicted_at
+        )
       ORDER BY FIELD(rp.priority_level,'high','medium','low'), rp.risk_score DESC
       LIMIT ?`,
     [facility_id, QUEUE_TTL_HOURS, MAX_LIST]
@@ -170,6 +178,7 @@ export async function ussd(req, res) {
   const choice = actions[Number(parts[0]) - 1];
   const rest = parts.slice(1);
   if (choice?.key === "register") return registerFlow(res, user, rest);
+  if (choice?.key === "requeue") return requeueFlow(res, user, rest);
   if (choice?.key === "assess") return assessFlow(res, user, rest);
   if (choice?.key === "follow") return followUpFlow(res, user, rest);
   return end(res, "Invalid choice.");
@@ -269,10 +278,168 @@ async function doRegister(res, user, a) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Assess a child (first assessment). Pick from the queue (age/sex on file) or
-// register a walk-in, then measurements -> classify -> deterministic recommendation.
-// Always a FIRST assessment (case_status 'new'): the queue holds only unassessed
-// children and walk-ins get a fresh id, so no follow-up lifecycle here.
+// 1b. Returning child (triage). A child already on file comes back on a later
+// visit: re-screen them onto the queue under their EXISTING case id instead of
+// registering a duplicate. The clerk types the numeric tail of the case id
+// (e.g. 42 for 2026-F1-0042); the child is shown for confirmation first.
+//
+// Background features were never persisted at registration, so the ones that can
+// change (age, symptoms, residence, mother's education, region) are re-asked, and
+// birth weight / size at birth are left null for the model to median-fill — the
+// same treatment registerFlow gives them when the clerk answers "unknown".
+// ---------------------------------------------------------------------------
+
+// Latest assessment still open -> the worker's follow-up flow owns this child.
+const OPEN_STATUSES = ["new", "in_treatment"];
+
+const validCaseNo = (s) => /^\d{1,6}$/.test(s);
+
+const childLabel = (c) =>
+  `${c.first_name ? c.first_name + " " : ""}${c.case_id} (${c.age_months}m, ${c.sex})`;
+
+// Find a child at this facility by the numeric tail of their case id. Case ids are
+// `YYYY-F{facility}-NNNN` over USSD but clerk-typed on the web, so match the last
+// dash-segment rather than the whole id. Suffixes repeat across years, so prefer
+// the most recent child — the confirmation step shows the full id to catch a miss.
+async function findChildByCaseNo(facility_id, raw) {
+  const padded = String(Number(raw)).padStart(4, "0");
+  const [rows] = await pool.query(
+    `SELECT case_id, first_name, age_months, sex
+       FROM children
+      WHERE facility_id = ?
+        AND SUBSTRING_INDEX(case_id, '-', -1) IN (?, ?)
+      ORDER BY created_at DESC, case_id DESC
+      LIMIT 1`,
+    [facility_id, padded, String(raw)]
+  );
+  return rows[0] || null;
+}
+
+async function latestCaseStatus(case_id) {
+  const [rows] = await pool.query(
+    "SELECT case_status FROM assessments WHERE case_id = ? ORDER BY assessed_at DESC, id DESC LIMIT 1",
+    [case_id]
+  );
+  return rows[0]?.case_status ?? null;
+}
+
+// Already holding a live queue slot? Re-queueing would create a second entry.
+async function isQueued(case_id) {
+  const [rows] = await pool.query(
+    `SELECT 1 FROM risk_predictions rp
+      WHERE rp.case_id = ?
+        AND rp.queue_status = 'waiting'
+        AND rp.predicted_at >= (NOW() - INTERVAL ? HOUR)
+        AND NOT EXISTS (
+          SELECT 1 FROM assessments a
+           WHERE a.case_id = rp.case_id AND a.assessed_at >= rp.predicted_at
+        )
+      LIMIT 1`,
+    [case_id, QUEUE_TTL_HOURS]
+  );
+  return rows.length > 0;
+}
+
+async function requeueFlow(res, user, a) {
+  if (a.length === 0) return con(res, "Enter the child's case number (e.g. 42):");
+  if (!validCaseNo(a[0])) return end(res, "Invalid case number. Enter digits only, e.g. 42.");
+
+  const child = await findChildByCaseNo(user.facility_id, a[0]);
+  if (!child) return end(res, `No child with case number ${a[0]} at your facility.`);
+
+  // Guards, re-checked on every keypress (USSD replays the whole input each time).
+  if (OPEN_STATUSES.includes(await latestCaseStatus(child.case_id))) {
+    return end(res, `Case ${child.case_id} is still open. The health worker should follow it up.`);
+  }
+  if (await isQueued(child.case_id)) {
+    return end(res, `Case ${child.case_id} is already in the screening queue.`);
+  }
+
+  switch (a.length) {
+    case 1:
+      return con(res, `${childLabel(child)}\nIs this the child?\n1. Yes\n2. No`);
+    case 2:
+      if (a[1] !== "1") return end(res, "Cancelled. Dial again to retry.");
+      return con(res, "Child's age in months now (0-59):");
+    case 3:
+      if (!validAge(a[2])) return end(res, "Invalid age. Enter a whole number 0-59.");
+      return con(res, "Diarrhoea in last 2 weeks?\n1. Yes\n2. No");
+    case 4:
+      if (!["1", "2"].includes(a[3])) return end(res, "Invalid choice.");
+      return con(res, "Fever recently?\n1. Yes\n2. No");
+    case 5:
+      if (!["1", "2"].includes(a[4])) return end(res, "Invalid choice.");
+      return con(res, "Residence:\n1. Rural\n2. Urban");
+    case 6:
+      if (!["1", "2"].includes(a[5])) return end(res, "Invalid choice.");
+      return con(res, "Mother's education:\n1. None\n2. Primary\n3. Secondary\n4. Higher");
+    case 7:
+      if (!["1", "2", "3", "4"].includes(a[6])) return end(res, "Invalid choice.");
+      return con(res, "Region:\n1. Kigali\n2. South\n3. West\n4. North\n5. East");
+    case 8:
+      if (!["1", "2", "3", "4", "5"].includes(a[7])) return end(res, "Invalid choice.");
+      return doRequeue(res, user, child, a);
+    default:
+      return end(res, "Session error. Please dial again.");
+  }
+}
+
+async function doRequeue(res, user, child, a) {
+  const age_months = Number(a[2]);
+  const features = {
+    age_months,
+    sex: child.sex === "male" ? 1 : 0,
+    birth_order: 1,
+    birth_interval: 24,
+    mother_educ: Number(a[6]) - 1,
+    wealth: 3,
+    urban: a[5] === "2" ? 1 : 0,
+    diarrhea: a[3] === "1" ? 1 : 0,
+    fever: a[4] === "1" ? 1 : 0,
+    region: Number(a[7]),
+    // Birth facts aren't re-asked on a return visit; the model median-fills them.
+    birth_weight: null,
+    size_at_birth: null,
+  };
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    // The child is older now. Stored z-scores were computed at their own visit, so
+    // refreshing age here only affects the queue display and the next assessment.
+    await conn.query("UPDATE children SET age_months = ? WHERE case_id = ?", [age_months, child.case_id]);
+
+    const risk = await callFastAPI("/predict", features);
+
+    await conn.query(
+      `INSERT INTO risk_predictions (case_id, risk_score, priority_level, queue_status, model_version)
+       VALUES (?, ?, ?, 'waiting', ?)`,
+      [child.case_id, risk.risk_score, risk.priority_level, risk.model_version]
+    );
+
+    await conn.commit();
+    return end(
+      res,
+      `Case ${child.case_id} re-added to queue.\nRisk: ${risk.priority_level.toUpperCase()}.\n` +
+        (risk.priority_level === "high"
+          ? "Refer for assessment now."
+          : "Added to the screening queue.")
+    );
+  } catch (err) {
+    await conn.rollback();
+    console.error(err);
+    return end(res, "Could not re-queue the child. Please try again later.");
+  } finally {
+    conn.release();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Assess a child. Pick from the queue (age/sex on file) or register a walk-in,
+// then measurements -> classify -> deterministic recommendation.
+// Recorded as case_status 'new': it opens a fresh episode. A returning child
+// re-queued by requeueFlow may have older, closed assessments — those stay put.
 // ---------------------------------------------------------------------------
 async function assessFlow(res, user, b) {
   const q = await fetchQueue(user.facility_id);

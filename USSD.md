@@ -11,11 +11,26 @@ One endpoint, `POST /api/ussd`, with a menu **gated by role**:
 
 | Role | Menu | Purpose |
 |------|------|---------|
-| **Triage clerk** | `1. Register & screen a child` | Background features → risk model → adds to the queue |
+| **Triage clerk** | `1. Register & screen a child`  ·  `2. Returning child` | Background features → risk model → adds to the queue |
 | **Health worker** | `1. Assess a child`  ·  `2. Follow up a child` | Measurements → WHO classification → recommendation; follow-ups can close a case on recovery |
 
 - A clerk **cannot** reach assess/follow-up (enforced server-side, not just hidden).
-- **Case IDs are auto-generated** (`2026-F{facility}-NNNN`); the worker never types one.
+- **Case IDs are auto-generated** (`2026-F{facility}-NNNN`); nobody types one in full.
+
+### Returning child (`2` on the clerk menu)
+A child already on file who comes back on a later visit is re-screened onto the queue
+under their **existing case id**, instead of being registered again as a duplicate.
+
+- The clerk types only the **numeric tail** of the case id (`42` for `2026-F1-0042`),
+  then confirms the child shown (name, age, full case id) before continuing.
+- Refused if the child's **latest case is still open** (`new`/`in_treatment`) — that
+  belongs in the worker's follow-up flow — or if they are **already in the queue**.
+- Age and the questions that can change (diarrhoea, fever, residence, mother's
+  education, region) are re-asked; birth weight / size at birth are left for the
+  model to median-fill, as when a clerk answers "unknown" at registration.
+- Writes a fresh `waiting` row in `risk_predictions` against the same `case_id` and
+  refreshes `children.age_months`. Earlier assessments are left untouched, so the
+  child's history stays intact and the next assessment opens a new episode.
 - **Recommendations over USSD are always the deterministic fallback** (no LLM latency, fits the screen). The full four-part guidance is saved and shows on the web app.
 - **Pickers are paginated** — 4 per page. Assess: `99` Next, `98` Back, `0` walk-in. Follow-up: `99` Next, `0` Back.
 

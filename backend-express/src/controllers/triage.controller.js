@@ -89,6 +89,9 @@ export async function intake(req, res) {
 
 // Priority queue: latest 'waiting' prediction per child, within the TTL window,
 // not yet assessed, scoped to facility, ordered high-risk first.
+// "Not yet assessed" is relative to the waiting prediction, not the child's whole
+// history, so a returning child re-queued over USSD (a fresh prediction on an
+// existing case) shows up here alongside first-time children.
 export async function queue(req, res) {
   const facility_id = req.user.facility_id;
   try {
@@ -97,11 +100,13 @@ export async function queue(req, res) {
               rp.id AS prediction_id, rp.risk_score, rp.priority_level, rp.predicted_at
        FROM children c
        JOIN risk_predictions rp ON rp.case_id = c.case_id
-       LEFT JOIN assessments a ON a.case_id = c.case_id
        WHERE c.facility_id = ?
-         AND a.id IS NULL
          AND rp.queue_status = 'waiting'
          AND rp.predicted_at >= (NOW() - INTERVAL ? HOUR)
+         AND NOT EXISTS (
+           SELECT 1 FROM assessments a
+            WHERE a.case_id = c.case_id AND a.assessed_at >= rp.predicted_at
+         )
        ORDER BY FIELD(rp.priority_level,'high','medium','low'), rp.risk_score DESC`,
       [facility_id, QUEUE_TTL_HOURS]
     );
