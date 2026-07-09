@@ -107,6 +107,86 @@ export async function login(req, res) {
   }
 }
 
+// ---- self-service profile (any authenticated user, on their own account) ----
+
+// Current user's profile, for the Settings page.
+export async function getMe(req, res) {
+  try {
+    const [rows] = await pool.query(
+      `SELECT u.id, u.name, u.email, u.phone, u.role,
+              d.name AS district_name, f.name AS facility_name
+         FROM users u
+         LEFT JOIN districts d ON d.id = u.district_id
+         LEFT JOIN facilities f ON f.id = u.facility_id
+        WHERE u.id = ?`,
+      [req.user.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: "User not found" });
+    res.json(rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to load profile" });
+  }
+}
+
+// Update own name, email, and phone. Role/facility/district are intentionally not
+// editable here — those are set by a supervisor/admin.
+export async function updateProfile(req, res) {
+  const { name, email, phone } = req.body;
+  if (!name || !email) return res.status(400).json({ error: "Name and email are required" });
+
+  // Phone is optional (supervisors/admins have none). If given, normalise to the
+  // E.164 form the USSD gateway sends so field intake keeps matching this user.
+  let normalizedPhone = null;
+  if (phone) {
+    normalizedPhone = normalizePhone(phone);
+    if (!normalizedPhone) return res.status(400).json({ error: "Enter a valid phone number, e.g. 0788123456" });
+  }
+
+  try {
+    await pool.query(
+      "UPDATE users SET name = ?, email = ?, phone = ? WHERE id = ?",
+      [name, email, normalizedPhone, req.user.id]
+    );
+    res.json({ name, email, phone: normalizedPhone });
+  } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") {
+      const field = /phone/i.test(err.message) ? "Phone number" : "Email";
+      return res.status(409).json({ error: `${field} already in use` });
+    }
+    console.error(err);
+    res.status(500).json({ error: "Failed to update profile" });
+  }
+}
+
+// Change own password: verify the current one, then set the new hash.
+export async function changePassword(req, res) {
+  const { current_password, new_password } = req.body;
+  if (!current_password || !new_password) {
+    return res.status(400).json({ error: "Current and new password are required" });
+  }
+  if (String(new_password).length < 6) {
+    return res.status(400).json({ error: "New password must be at least 6 characters" });
+  }
+  try {
+    const [rows] = await pool.query("SELECT password_hash FROM users WHERE id = ?", [req.user.id]);
+    if (!rows.length) return res.status(404).json({ error: "User not found" });
+
+    const ok = await bcrypt.compare(current_password, rows[0].password_hash);
+    if (!ok) return res.status(401).json({ error: "Current password is incorrect" });
+
+    const hash = await bcrypt.hash(new_password, 10);
+    await pool.query(
+      "UPDATE users SET password_hash = ?, must_change_password = FALSE WHERE id = ?",
+      [hash, req.user.id]
+    );
+    res.json({ message: "Password changed" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to change password" });
+  }
+}
+
 // Supervisor/admin approves a pending user in their district
 export async function approveUser(req, res) {
   const { userId } = req.params;

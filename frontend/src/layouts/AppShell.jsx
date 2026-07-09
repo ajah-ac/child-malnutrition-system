@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { useState } from "react";
-import { Activity, LogOut, ClipboardList, LayoutDashboard, Users, ListChecks, UserPlus, FileText, Menu, X } from "lucide-react";
+import { Activity, LogOut, ClipboardList, LayoutDashboard, Users, ListChecks, UserPlus, FileText, Menu, X, Settings } from "lucide-react";
 
 // Navigation per role — only shows what each role can reach
 const NAV = {
@@ -108,8 +108,20 @@ export default function AppShell({ children }) {
             </NavLink>
           ))}
         </nav>
-        <div className="px-4 py-4 border-t border-teal-700">
-          <button onClick={handleLogout} className="flex items-center gap-2 text-xs text-teal-100 hover:text-white">
+        <div className="px-3 py-4 border-t border-teal-700 space-y-1">
+          <NavLink
+            to="/settings"
+            end
+            onClick={() => setMobileOpen(false)}
+            className={({ isActive }) =>
+              `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition ${
+                isActive ? "bg-teal-700 text-white" : "text-teal-100 hover:bg-teal-700/50"
+              }`
+            }
+          >
+            <Settings size={17} /> Settings
+          </NavLink>
+          <button onClick={handleLogout} className="flex items-center gap-2 text-xs text-teal-100 hover:text-white px-3 pt-2">
             <LogOut size={14} /> Sign out
           </button>
         </div>

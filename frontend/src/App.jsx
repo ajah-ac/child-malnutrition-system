@@ -17,6 +17,7 @@ import Dashboard from "./pages/supervisor/Dashboard.jsx";
 import Approvals from "./pages/supervisor/Approvals.jsx";
 import AdminUsers from "./pages/admin/Users.jsx";
 import AdminFacilities from "./pages/admin/Facilities.jsx";
+import Settings from "./pages/Settings.jsx";
 
 // Sends each role to its natural landing page
 function RoleHome() {
@@ -65,6 +66,9 @@ export default function App() {
       {/* Admin */}
       <Route path="/users" element={<ProtectedRoute roles={["admin"]}><Shell><AdminUsers /></Shell></ProtectedRoute>} />
       <Route path="/facilities" element={<ProtectedRoute roles={["admin"]}><Shell><AdminFacilities /></Shell></ProtectedRoute>} />
+
+      {/* Any signed-in user */}
+      <Route path="/settings" element={<ProtectedRoute><Shell><Settings /></Shell></ProtectedRoute>} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
