@@ -10,9 +10,10 @@
 //   Assess a child    -> health worker: first measurement -> classification -> recommendation
 //   Follow up a child -> health worker: re-measure an open case; can close it on recovery
 //
-// PRIVACY: USSD collects no child name. It may DISPLAY the first name of a child
-// in this facility's queue/open-case list (a care-interface use, like the web),
-// but names are never sent to the AI service — matching triage/assessment.controller.js.
+// PRIVACY: registration collects an optional first name so health workers can
+// identify the child in the queue (a care-interface use, like the web intake
+// form), and pickers DISPLAY it — but names are never sent to the AI service,
+// matching triage/assessment.controller.js.
 
 import pool from "../config/db.js";
 
@@ -152,6 +153,8 @@ const inRange = (s, lo, hi) => {
 const validMuac = (s) => s === "0" || (/^\d{2,3}$/.test(s) && Number(s) >= 60 && Number(s) <= 250);
 const validBirthWeight = (s) =>
   s === "0" || (/^\d{3,4}$/.test(s) && Number(s) >= 500 && Number(s) <= 6000);
+// "0" skips the name (typing letters on a keypad is slow); otherwise letters only.
+const validName = (s) => s === "0" || /^[A-Za-z][A-Za-z' -]{0,29}$/.test(s.trim());
 
 export async function ussd(req, res) {
   const { phoneNumber, text = "" } = req.body;
@@ -191,33 +194,36 @@ export async function ussd(req, res) {
 function registerFlow(res, user, a) {
   switch (a.length) {
     case 0:
-      return con(res, "Child's age in months (0-59):");
+      return con(res, "Child's first name (or 0 to skip):");
     case 1:
-      if (!validAge(a[0])) return end(res, "Invalid age. Enter a whole number 0-59.");
-      return con(res, "Sex:\n1. Male\n2. Female");
+      if (!validName(a[0])) return end(res, "Invalid name. Use letters only, or 0 to skip.");
+      return con(res, "Child's age in months (0-59):");
     case 2:
-      if (!["1", "2"].includes(a[1])) return end(res, "Invalid choice.");
-      return con(res, "Diarrhoea in last 2 weeks?\n1. Yes\n2. No");
+      if (!validAge(a[1])) return end(res, "Invalid age. Enter a whole number 0-59.");
+      return con(res, "Sex:\n1. Male\n2. Female");
     case 3:
       if (!["1", "2"].includes(a[2])) return end(res, "Invalid choice.");
-      return con(res, "Fever recently?\n1. Yes\n2. No");
+      return con(res, "Diarrhoea in last 2 weeks?\n1. Yes\n2. No");
     case 4:
       if (!["1", "2"].includes(a[3])) return end(res, "Invalid choice.");
-      return con(res, "Residence:\n1. Rural\n2. Urban");
+      return con(res, "Fever recently?\n1. Yes\n2. No");
     case 5:
       if (!["1", "2"].includes(a[4])) return end(res, "Invalid choice.");
-      return con(res, "Mother's education:\n1. None\n2. Primary\n3. Secondary\n4. Higher");
+      return con(res, "Residence:\n1. Rural\n2. Urban");
     case 6:
-      if (!["1", "2", "3", "4"].includes(a[5])) return end(res, "Invalid choice.");
-      return con(res, "Region:\n1. Kigali\n2. South\n3. West\n4. North\n5. East");
+      if (!["1", "2"].includes(a[5])) return end(res, "Invalid choice.");
+      return con(res, "Mother's education:\n1. None\n2. Primary\n3. Secondary\n4. Higher");
     case 7:
-      if (!["1", "2", "3", "4", "5"].includes(a[6])) return end(res, "Invalid choice.");
-      return con(res, "Birth weight in grams (e.g. 3200), or 0 if unknown:");
+      if (!["1", "2", "3", "4"].includes(a[6])) return end(res, "Invalid choice.");
+      return con(res, "Region:\n1. Kigali\n2. South\n3. West\n4. North\n5. East");
     case 8:
-      if (!validBirthWeight(a[7])) return end(res, "Invalid birth weight. Enter 500-6000 grams, or 0.");
-      return con(res, "Size at birth:\n1. Very large\n2. Larger than average\n3. Average\n4. Smaller than average\n5. Very small\n6. Unknown");
+      if (!["1", "2", "3", "4", "5"].includes(a[7])) return end(res, "Invalid choice.");
+      return con(res, "Birth weight in grams (e.g. 3200), or 0 if unknown:");
     case 9:
-      if (!["1", "2", "3", "4", "5", "6"].includes(a[8])) return end(res, "Invalid choice.");
+      if (!validBirthWeight(a[8])) return end(res, "Invalid birth weight. Enter 500-6000 grams, or 0.");
+      return con(res, "Size at birth:\n1. Very large\n2. Larger than average\n3. Average\n4. Smaller than average\n5. Very small\n6. Unknown");
+    case 10:
+      if (!["1", "2", "3", "4", "5", "6"].includes(a[9])) return end(res, "Invalid choice.");
       return doRegister(res, user, a);
     default:
       return end(res, "Session error. Please dial again.");
@@ -225,21 +231,23 @@ function registerFlow(res, user, a) {
 }
 
 async function doRegister(res, user, a) {
-  const sex = a[1] === "1" ? "male" : "female";
+  const first_name = a[0] === "0" ? null : a[0].trim();
+  const sex = a[2] === "1" ? "male" : "female";
+  // PRIVACY: the name stays out of this payload — it is never sent to the AI service.
   const features = {
-    age_months: Number(a[0]),
+    age_months: Number(a[1]),
     sex: sex === "male" ? 1 : 0,
     birth_order: 1,
     birth_interval: 24,
-    mother_educ: Number(a[5]) - 1,
+    mother_educ: Number(a[6]) - 1,
     wealth: 3,
-    urban: a[4] === "2" ? 1 : 0,
-    diarrhea: a[2] === "1" ? 1 : 0,
-    fever: a[3] === "1" ? 1 : 0,
-    region: Number(a[6]),
+    urban: a[5] === "2" ? 1 : 0,
+    diarrhea: a[3] === "1" ? 1 : 0,
+    fever: a[4] === "1" ? 1 : 0,
+    region: Number(a[7]),
     // unknown -> null; the model median-fills these
-    birth_weight: a[7] === "0" ? null : Number(a[7]),
-    size_at_birth: a[8] === "6" ? null : Number(a[8]),
+    birth_weight: a[8] === "0" ? null : Number(a[8]),
+    size_at_birth: a[9] === "6" ? null : Number(a[9]),
   };
 
   const conn = await pool.getConnection();
@@ -248,8 +256,8 @@ async function doRegister(res, user, a) {
     const case_id = await nextCaseId(conn, user.facility_id);
 
     await conn.query(
-      "INSERT INTO children (case_id, age_months, sex, facility_id) VALUES (?, ?, ?, ?)",
-      [case_id, features.age_months, sex, user.facility_id]
+      "INSERT INTO children (case_id, first_name, age_months, sex, facility_id) VALUES (?, ?, ?, ?, ?)",
+      [case_id, first_name, features.age_months, sex, user.facility_id]
     );
 
     const risk = await callFastAPI("/predict", features);
@@ -263,7 +271,7 @@ async function doRegister(res, user, a) {
     await conn.commit();
     return end(
       res,
-      `Case ${case_id} registered.\nRisk: ${risk.priority_level.toUpperCase()}.\n` +
+      `Case ${case_id}${first_name ? ` (${first_name})` : ""} registered.\nRisk: ${risk.priority_level.toUpperCase()}.\n` +
         (risk.priority_level === "high"
           ? "Refer for assessment now."
           : "Added to the screening queue.")
